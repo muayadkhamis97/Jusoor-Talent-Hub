@@ -34,6 +34,8 @@ import type {
   HealthStatus,
   Job,
   JobInput,
+  LegacyAccount,
+  LegacyAccountInput,
   Summary,
   Talent,
   TalentInput
@@ -65,159 +67,6 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
-
-export const getGetCurrentAccountUrl = () => {
-
-
-
-
-  return `/api/me`
-}
-
-export const getCurrentAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<Account> => {
-
-  return customFetch<Account>(getGetCurrentAccountUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getGetCurrentAccountQueryKey = () => {
-    return [
-    `/api/me`
-    ] as const;
-    }
-
-
-export const getGetCurrentAccountQueryOptions = <TData = Awaited<ReturnType<typeof getCurrentAccount>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getGetCurrentAccountQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentAccount>>> = ({ signal }) => getCurrentAccount({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData> & { queryKey: QueryKey }
-}
-
-export type GetCurrentAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getCurrentAccount>>>
-export type GetCurrentAccountQueryError = ErrorType<void>
-
-
-
-export function useGetCurrentAccount<TData = Awaited<ReturnType<typeof getCurrentAccount>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
-
- ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-
-  const queryOptions = getGetCurrentAccountQueryOptions(options)
-
-  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
-export const getCreateCurrentAccountUrl = () => {
-
-
-
-
-  return `/api/me`
-}
-
-export const createCurrentAccount = async (accountInput: AccountInput, options?: Parameters<typeof customFetch>[1]): Promise<Account> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Account>(getCreateCurrentAccountUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(accountInput)
-  }
-);}
-
-
-
-
-
-export const getCreateCurrentAccountMutationKey = () => ['createCurrentAccount'] as const;
-
-export const getCreateCurrentAccountMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext> => {
-
-const mutationKey = getCreateCurrentAccountMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCurrentAccount>>, CreateCurrentAccountMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  createCurrentAccount(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateCurrentAccountMutationResult = NonNullable<Awaited<ReturnType<typeof createCurrentAccount>>>
-    export type CreateCurrentAccountMutationBody = BodyType<AccountInput>
-    export type CreateCurrentAccountMutationError = ErrorType<void>
-    export type CreateCurrentAccountMutationVariables = {data: BodyType<AccountInput>}
-
-    export const useCreateCurrentAccount = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof createCurrentAccount>>,
-        TError,
-        CreateCurrentAccountMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateCurrentAccountMutationOptions(options));
-    }
 
 export const getGetAdminOverviewUrl = () => {
 
@@ -329,7 +178,7 @@ return customFetch<AdminInvite>(getCreateAdminInviteUrl(),
 
 export const getCreateAdminInviteMutationKey = () => ['createAdminInvite'] as const;
 
-export const getCreateAdminInviteMutationOptions = <TError = ErrorType<void>,
+export const getCreateAdminInviteMutationOptions = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext> => {
 
@@ -358,10 +207,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateAdminInviteMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminInvite>>>
     export type CreateAdminInviteMutationBody = BodyType<AdminInviteInput>
-    export type CreateAdminInviteMutationError = ErrorType<void>
+    export type CreateAdminInviteMutationError = ErrorType<unknown>
     export type CreateAdminInviteMutationVariables = {data: BodyType<AdminInviteInput>}
 
-    export const useCreateAdminInvite = <TError = ErrorType<void>,
+    export const useCreateAdminInvite = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAdminInvite>>,
@@ -523,6 +372,312 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getUpdateAdminAccountMutationOptions(options));
     }
 
+export const getGetCurrentAccountUrl = () => {
+
+
+
+
+  return `/api/me`
+}
+
+export const getCurrentAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<LegacyAccount> => {
+
+  return customFetch<LegacyAccount>(getGetCurrentAccountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCurrentAccountQueryKey = () => {
+    return [
+    `/api/me`
+    ] as const;
+    }
+
+
+export const getGetCurrentAccountQueryOptions = <TData = Awaited<ReturnType<typeof getCurrentAccount>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCurrentAccountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCurrentAccount>>> = ({ signal }) => getCurrentAccount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCurrentAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getCurrentAccount>>>
+export type GetCurrentAccountQueryError = ErrorType<void>
+
+
+
+export function useGetCurrentAccount<TData = Awaited<ReturnType<typeof getCurrentAccount>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCurrentAccountQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateCurrentAccountUrl = () => {
+
+
+
+
+  return `/api/me`
+}
+
+export const createCurrentAccount = async (legacyAccountInput: LegacyAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<LegacyAccount> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LegacyAccount>(getCreateCurrentAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(legacyAccountInput)
+  }
+);}
+
+
+
+
+
+export const getCreateCurrentAccountMutationKey = () => ['createCurrentAccount'] as const;
+
+export const getCreateCurrentAccountMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext> => {
+
+const mutationKey = getCreateCurrentAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createCurrentAccount>>, CreateCurrentAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createCurrentAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateCurrentAccountMutationResult = NonNullable<Awaited<ReturnType<typeof createCurrentAccount>>>
+    export type CreateCurrentAccountMutationBody = BodyType<LegacyAccountInput>
+    export type CreateCurrentAccountMutationError = ErrorType<void>
+    export type CreateCurrentAccountMutationVariables = {data: BodyType<LegacyAccountInput>}
+
+    export const useCreateCurrentAccount = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCurrentAccount>>, TError,CreateCurrentAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createCurrentAccount>>,
+        TError,
+        CreateCurrentAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateCurrentAccountMutationOptions(options));
+    }
+
+export const getGetAccountUrl = () => {
+
+
+
+
+  return `/api/account`
+}
+
+export const getAccount = async ( options?: Parameters<typeof customFetch>[1]): Promise<Account> => {
+
+  return customFetch<Account>(getGetAccountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountQueryKey = () => {
+    return [
+    `/api/account`
+    ] as const;
+    }
+
+
+export const getGetAccountQueryOptions = <TData = Awaited<ReturnType<typeof getAccount>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccount>>> = ({ signal }) => getAccount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccount>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getAccount>>>
+export type GetAccountQueryError = ErrorType<unknown>
+
+
+
+export function useGetAccount<TData = Awaited<ReturnType<typeof getAccount>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getEnrollAccountUrl = () => {
+
+
+
+
+  return `/api/account`
+}
+
+export const enrollAccount = async (accountInput: AccountInput, options?: Parameters<typeof customFetch>[1]): Promise<Account> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Account>(getEnrollAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(accountInput)
+  }
+);}
+
+
+
+
+
+export const getEnrollAccountMutationKey = () => ['enrollAccount'] as const;
+
+export const getEnrollAccountMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enrollAccount>>, TError,EnrollAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof enrollAccount>>, TError,EnrollAccountMutationVariables, TContext> => {
+
+const mutationKey = getEnrollAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof enrollAccount>>, EnrollAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  enrollAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EnrollAccountMutationResult = NonNullable<Awaited<ReturnType<typeof enrollAccount>>>
+    export type EnrollAccountMutationBody = BodyType<AccountInput>
+    export type EnrollAccountMutationError = ErrorType<unknown>
+    export type EnrollAccountMutationVariables = {data: BodyType<AccountInput>}
+
+    export const useEnrollAccount = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof enrollAccount>>, TError,EnrollAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof enrollAccount>>,
+        TError,
+        EnrollAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEnrollAccountMutationOptions(options));
+    }
+
 export const getListTalentsUrl = () => {
 
 
@@ -531,6 +686,9 @@ export const getListTalentsUrl = () => {
   return `/api/talents`
 }
 
+/**
+ * Candidates see owned profiles, employers see applicants to owned jobs, recruiters see all. Never public.
+ */
 export const listTalents = async ( options?: Parameters<typeof customFetch>[1]): Promise<Talent[]> => {
 
   return customFetch<Talent[]>(getListTalentsUrl(),
@@ -835,6 +993,9 @@ export const getListJobsUrl = () => {
   return `/api/jobs`
 }
 
+/**
+ * Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers.
+ */
 export const listJobs = async ( options?: Parameters<typeof customFetch>[1]): Promise<Job[]> => {
 
   return customFetch<Job[]>(getListJobsUrl(),
@@ -1139,6 +1300,9 @@ export const getListApplicationsUrl = () => {
   return `/api/applications`
 }
 
+/**
+ * Ownership-scoped applications. Candidates receive only their submitted cover note in notes; internal notes are for the owning employer and recruiters.
+ */
 export const listApplications = async ( options?: Parameters<typeof customFetch>[1]): Promise<Application[]> => {
 
   return customFetch<Application[]>(getListApplicationsUrl(),

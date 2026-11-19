@@ -23,3 +23,4 @@ export * from "./applications";
 export * from "./activity";
 export * from "./users";
 export * from "./invitations";
+export * from "./accounts";

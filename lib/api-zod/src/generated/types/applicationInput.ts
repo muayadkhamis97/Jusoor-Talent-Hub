@@ -7,6 +7,7 @@
  */
 
 export interface ApplicationInput {
+  talentId: number;
   jobId: number;
   /** @maxLength 3000 */
   notes: string;

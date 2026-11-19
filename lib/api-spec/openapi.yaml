@@ -7,40 +7,18 @@ info:
 servers:
   - url: /api
     description: Base API path
+security:
+  - ClerkSession: []
 tags:
   - name: health
     description: Health operations
 paths:
-  /me:
-    get:
-      operationId: getCurrentAccount
-      responses:
-        "200":
-          description: Current account
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Account" }
-        "404": { description: Account setup is required }
-    post:
-      operationId: createCurrentAccount
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AccountInput" }
-      responses:
-        "201":
-          description: Account created
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Account" }
-        "409": { description: Account already configured }
   /admin/overview:
     get:
       operationId: getAdminOverview
       responses:
         "200":
-          description: Platform account and invitation overview
+          description: Platform administration overview
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminOverview" }
@@ -58,7 +36,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminInvite" }
-        "409": { description: Account or invitation already exists }
   /admin/invites/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
@@ -82,9 +59,56 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminAccount" }
+  /me:
+    get:
+      operationId: getCurrentAccount
+      responses:
+        "200":
+          description: Earlier account endpoint, retained for compatibility
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyAccount" }
+        "404": { description: Choose an account type }
+    post:
+      operationId: createCurrentAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegacyAccountInput" }
+      responses:
+        "201":
+          description: Earlier account setup endpoint
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyAccount" }
+        "409": { description: Account already configured }
+  /account:
+    get:
+      operationId: getAccount
+      responses:
+        "200":
+          description: Current authenticated account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+    post:
+      operationId: enrollAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountInput" }
+      responses:
+        "200":
+          description: Account enrolled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
   /talents:
     get:
       operationId: listTalents
+      description: Candidates see owned profiles, employers see applicants to owned jobs, recruiters see all. Never public.
       responses:
         "200":
           description: Talent directory
@@ -127,6 +151,8 @@ paths:
   /jobs:
     get:
       operationId: listJobs
+      security: []
+      description: Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers.
       responses:
         "200":
           description: Jobs
@@ -169,6 +195,7 @@ paths:
   /applications:
     get:
       operationId: listApplications
+      description: Ownership-scoped applications. Candidates receive only their submitted cover note in notes; internal notes are for the owning employer and recruiters.
       responses:
         "200":
           description: Applications with talent and job names
@@ -229,6 +256,7 @@ paths:
   /healthz:
     get:
       operationId: healthCheck
+      security: []
       tags: [health]
       summary: Health check
       description: Returns server health status
@@ -240,91 +268,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 components:
+  securitySchemes:
+    ClerkSession:
+      type: apiKey
+      in: cookie
+      name: __session
   schemas:
-    TalentInput:
-      type: object
-      required: [name, role, location, category, skills, experience, bio, availability]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 120 }
-        role: { type: string, minLength: 1, maxLength: 120 }
-        location: { type: string, minLength: 1, maxLength: 120 }
-        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
-        skills: { type: array, items: { type: string }, maxItems: 15 }
-        experience: { type: integer, minimum: 0, maximum: 60 }
-        bio: { type: string, maxLength: 3000 }
-        availability: { type: string, enum: [Available, "Open to offers", Unavailable] }
-    Talent:
-      allOf:
-        - { $ref: "#/components/schemas/TalentInput" }
-        - type: object
-          required: [id, createdAt]
-          properties:
-            id: { type: integer }
-            createdAt: { type: string }
-            isOwner: { type: boolean }
-    JobInput:
-      type: object
-      required: [title, company, location, type, category, salary, description, status]
-      properties:
-        title: { type: string, minLength: 1, maxLength: 150 }
-        company: { type: string, minLength: 1, maxLength: 150 }
-        location: { type: string, minLength: 1, maxLength: 120 }
-        type: { type: string, enum: [Full-time, Part-time, Contract] }
-        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
-        salary: { type: string, maxLength: 120 }
-        description: { type: string, minLength: 1, maxLength: 5000 }
-        status: { type: string, enum: [Open, Closed] }
-    Job:
-      allOf:
-        - { $ref: "#/components/schemas/JobInput" }
-        - type: object
-          required: [id, createdAt, applicationCount]
-          properties:
-            id: { type: integer }
-            createdAt: { type: string }
-            applicationCount: { type: integer }
-            isOwner: { type: boolean }
-    ApplicationInput:
-      type: object
-      required: [jobId, notes]
-      properties:
-        jobId: { type: integer }
-        notes: { type: string, maxLength: 3000 }
-    ApplicationUpdate:
-      type: object
-      required: [stage, notes]
-      properties:
-        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
-        notes: { type: string, maxLength: 3000 }
-    Application:
-      type: object
-      required: [id, talentId, jobId, notes, stage, talentName, talentRole, jobTitle, company, createdAt]
-      properties:
-        id: { type: integer }
-        talentId: { type: integer }
-        jobId: { type: integer }
-        notes: { type: string }
-        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
-        talentName: { type: string }
-        talentRole: { type: string }
-        jobTitle: { type: string }
-        company: { type: string }
-        createdAt: { type: string }
-        isOwner: { type: boolean }
-        canManage: { type: boolean }
-    AccountInput:
-      type: object
-      required: [role]
-      properties:
-        role: { type: string, enum: [talent, employer] }
-    Account:
-      type: object
-      required: [userId, role, email, isActive]
-      properties:
-        userId: { type: string }
-        role: { type: string, enum: [admin, recruiter, talent, employer] }
-        email: { type: string }
-        isActive: { type: boolean }
     AdminInviteInput:
       type: object
       required: [email, role]
@@ -367,6 +316,102 @@ components:
             talents: { type: integer }
             jobs: { type: integer }
             applications: { type: integer }
+    LegacyAccountInput:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [talent, employer] }
+    LegacyAccount:
+      type: object
+      required: [userId, role, email, isActive]
+      properties:
+        userId: { type: string }
+        role: { type: string, enum: [talent, employer, recruiter, admin] }
+        email: { type: string }
+        isActive: { type: boolean }
+    AccountInput:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [candidate, employer] }
+    Account:
+      type: object
+      required: [userId, role]
+      properties:
+        userId: { type: string }
+        role: { type: ["string", "null"], enum: [candidate, employer, recruiter, admin, null] }
+    TalentInput:
+      type: object
+      required: [name, role, location, category, skills, experience, bio, availability]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        role: { type: string, minLength: 1, maxLength: 120 }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
+        skills: { type: array, items: { type: string }, maxItems: 15 }
+        experience: { type: integer, minimum: 0, maximum: 60 }
+        bio: { type: string, maxLength: 3000 }
+        availability: { type: string, enum: [Available, "Open to offers", Unavailable] }
+    Talent:
+      allOf:
+        - { $ref: "#/components/schemas/TalentInput" }
+        - type: object
+          required: [id, createdAt, canManage]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+            canManage: { type: boolean }
+    JobInput:
+      type: object
+      required: [title, company, location, type, category, salary, description, status]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        company: { type: string, minLength: 1, maxLength: 150 }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        type: { type: string, enum: [Full-time, Part-time, Contract] }
+        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
+        salary: { type: string, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        status: { type: string, enum: [Open, Closed] }
+    Job:
+      allOf:
+        - { $ref: "#/components/schemas/JobInput" }
+        - type: object
+          required: [id, createdAt, applicationCount, canManage]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+            applicationCount: { type: integer }
+            canManage: { type: boolean }
+    ApplicationInput:
+      type: object
+      required: [talentId, jobId, notes]
+      properties:
+        talentId: { type: integer }
+        jobId: { type: integer }
+        notes: { type: string, maxLength: 3000 }
+    ApplicationUpdate:
+      type: object
+      required: [stage, notes]
+      properties:
+        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
+        notes: { type: string, maxLength: 3000 }
+    Application:
+      type: object
+      required: [id, talentId, jobId, notes, coverNote, stage, talentName, talentRole, jobTitle, company, createdAt, canManage]
+      properties:
+        canManage: { type: boolean }
+        id: { type: integer }
+        talentId: { type: integer }
+        jobId: { type: integer }
+        notes: { type: string }
+        coverNote: { type: string }
+        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
+        talentName: { type: string }
+        talentRole: { type: string }
+        jobTitle: { type: string }
+        company: { type: string }
+        createdAt: { type: string }
     Summary:
       type: object
       required: [talents, openJobs, applications, hired, stages, categories]

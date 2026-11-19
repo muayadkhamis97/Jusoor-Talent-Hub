@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { randomUUID } from "node:crypto";
+import express from "express";
+import type { Server } from "node:http";
+import { pool } from "@workspace/db";
+import { createJusoorRouter } from "../src/routes/jusoor";
+
+// Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
+// server; no test identities/headers are recognized by the production app.
+const prefix = `authorization-${randomUUID()}`;
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new` };
+let server: Server;
+let base: string;
+let t1: number, t2: number, legacyTalent: number;
+let j1: number, j2: number, closedJob: number, a1: number, a2: number;
+const createdTalents: number[] = [];
+const createdJobs: number[] = [];
+const talent = { name: "Security test profile", role: "Engineer", location: "Remote", category: "Engineering", skills: ["Testing"], experience: 3, bio: "Synthetic test data", availability: "Available" };
+const job = { title: "Security test opening", company: "Synthetic company", location: "Remote", type: "Full-time", category: "Engineering", salary: "", description: "Synthetic test role", status: "Open" };
+
+async function api(path: string, who?: string, method = "GET", data?: unknown) {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { ...(who ? { "x-test-identity": who } : {}), ...(data ? { "Content-Type": "application/json" } : {}) },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+  return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
+}
+before(async () => {
+  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"admin"],[ids.scopedRecruiter,"recruiter"]]) {
+    await pool.query("INSERT INTO jusoor_users(clerk_user_id,role) VALUES ($1,$2)", [user,role]);
+  }
+  const app = express();
+  app.use(express.json());
+  app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`));
+  server = await new Promise<Server>((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  base = `http://127.0.0.1:${address.port}`;
+  for (const who of [ids.c1, ids.c2, ids.recruiter]) {
+    const result = await api("/talents", who, "POST", talent);
+    assert.equal(result.status, 201);
+    createdTalents.push(result.body.id);
+  }
+  [t1,t2,legacyTalent] = createdTalents as [number,number,number];
+  await pool.query("UPDATE jusoor_talents SET owner_id=NULL WHERE id=$1", [legacyTalent]);
+  for (const [who, status] of [[ids.e1,"Open"],[ids.e2,"Open"],[ids.e2,"Closed"]]) {
+    const result = await api("/jobs", who, "POST", { ...job, status });
+    assert.equal(result.status, 201);
+    createdJobs.push(result.body.id);
+  }
+  [j1,j2,closedJob] = createdJobs as [number,number,number];
+  const app1 = await api("/applications", ids.c1, "POST", { talentId:t1, jobId:j1, notes:"Candidate submission" });
+  const app2 = await api("/applications", ids.c2, "POST", { talentId:t2, jobId:j2, notes:"Other submission" });
+  assert.equal(app1.status, 201);
+  assert.equal(app2.status, 201);
+  a1 = app1.body.id;
+  a2 = app2.body.id;
+});
+after(async () => {
+  if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+  await pool.query("DELETE FROM jusoor_talents WHERE id=ANY($1::int[])", [createdTalents]);
+  await pool.query("DELETE FROM jusoor_jobs WHERE id=ANY($1::int[])", [createdJobs]);
+  await pool.query("DELETE FROM jusoor_users WHERE clerk_user_id=ANY($1::text[])", [Object.values(ids)]);
+  await pool.query("DELETE FROM jusoor_accounts WHERE user_id=ANY($1::text[])", [Object.values(ids)]);
+  const messages = [
+    ...createdTalents.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_talents: record ${id} ${action}`)),
+    ...createdJobs.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_jobs: record ${id} ${action}`)),
+    ...[a1,a2].flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_applications: record ${id} ${action}`)),
+  ];
+  await pool.query("DELETE FROM jusoor_activity WHERE message=ANY($1::text[])", [messages]);
+  await pool.end();
+});
+
+test("anonymous users can read open jobs but no private records or mutations", async () => {
+  const jobs = await api("/jobs");
+  assert.equal(jobs.status, 200);
+  assert(!jobs.body.some((j: {id:number}) => j.id === closedJob));
+  assert(jobs.body.every((j: {applicationCount:number;canManage:boolean;owner_id?:string}) => j.applicationCount === 0 && !j.canManage && !j.owner_id));
+  for (const path of ["/account","/talents","/applications","/summary","/activity"]) {
+    assert.equal((await api(path)).status, 401, path);
+  }
+  for (const path of ["/talents","/jobs","/applications","/account"]) assert.equal((await api(path,undefined,"POST",{})).status, 401, path);
+  for (const path of [`/talents/${t1}`,`/jobs/${j1}`,`/applications/${a1}`]) {
+    assert.equal((await api(path,undefined,"PATCH",{})).status, 401, path);
+    assert.equal((await api(path,undefined,"DELETE")).status, 401, path);
+  }
+});
+test("one-time account enrollment rejects privilege escalation and role changes", async () => {
+  assert.equal((await api("/account",ids.fresh)).body.role, null);
+  assert.equal((await api("/talents",ids.fresh)).status, 403);
+  assert.equal((await api("/account",ids.fresh,"POST",{role:"recruiter"})).status, 400);
+  assert.equal((await api("/account",ids.fresh,"POST",{role:"candidate",userId:ids.recruiter})).status, 200);
+  assert.equal((await api("/account",ids.fresh,"POST",{role:"employer"})).status, 409);
+  assert.equal((await api("/account",ids.fresh)).body.role, "candidate");
+});
+test("candidate reads are owned, non-cacheable and exclude legacy demo profiles", async () => {
+  const result = await api("/talents",ids.c1);
+  assert.equal(result.status, 200);
+  assert.match(result.headers.get("cache-control")!, /no-store/);
+  assert.deepEqual(result.body.map((t: {id:number}) => t.id), [t1]);
+  assert.equal(result.body[0].canManage, true);
+  assert.equal(result.body[0].owner_id, undefined);
+  const apps = await api("/applications",ids.c1);
+  assert.deepEqual(apps.body.map((a: {id:number}) => a.id), [a1]);
+  assert.equal((await api("/talents",ids.c2)).body.some((t: {id:number}) => t.id === legacyTalent), false);
+});
+test("employers see only their own applicants, and cannot edit candidate profiles", async () => {
+  assert.deepEqual((await api("/applications",ids.e1)).body.map((a: {id:number}) => a.id), [a1]);
+  const profiles = (await api("/talents",ids.e1)).body;
+  assert.deepEqual(profiles.map((t: {id:number}) => t.id), [t1]);
+  assert.equal(profiles[0].canManage, false);
+  assert.equal((await api(`/talents/${t1}`,ids.e1,"PATCH",talent)).status, 403);
+  assert.equal((await api(`/talents/${t1}`,ids.e1,"DELETE")).status, 404);
+  assert.equal((await api("/talents",ids.e1,"POST",talent)).status, 403);
+  assert.equal((await api("/applications",ids.e1,"POST",{talentId:t1,jobId:j1,notes:""})).status, 403);
+});
+test("cross-owner writes fail and body identity fields cannot transfer ownership", async () => {
+  assert.equal((await api(`/talents/${t2}`,ids.c1,"PATCH",talent)).status, 404);
+  assert.equal((await api(`/talents/${t2}`,ids.c1,"DELETE")).status, 404);
+  assert.equal((await api(`/jobs/${j2}`,ids.e1,"PATCH",job)).status, 404);
+  assert.equal((await api(`/jobs/${j2}`,ids.e1,"DELETE")).status, 404);
+  assert.equal((await api(`/applications/${a2}`,ids.e1,"PATCH",{stage:"Hired",notes:"stolen"})).status, 404);
+  assert.equal((await api(`/applications/${a2}`,ids.e1,"DELETE")).status, 404);
+  assert.equal((await api(`/applications/${a2}`,ids.c1,"DELETE")).status, 404);
+  assert.equal((await api(`/talents/${t1}`,ids.c1,"PATCH",{...talent,ownerId:ids.c2,owner_id:ids.c2})).status, 200);
+  assert.equal((await api("/talents",ids.c2)).body.some((t: {id:number}) => t.id === t1), false);
+  assert.equal((await api(`/jobs/${j1}`,ids.e1,"PATCH",{...job,ownerId:ids.e2,owner_id:ids.e2})).status, 200);
+  assert.equal((await api("/jobs",ids.e2)).body.find((j: {id:number}) => j.id === j1).canManage, false);
+});
+test("applications require an owned profile, an open job and no duplicate", async () => {
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:t2,jobId:j1,notes:""})).status, 404);
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:legacyTalent,jobId:j1,notes:""})).status, 404);
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:t1,jobId:closedJob,notes:""})).status, 409);
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:t1,jobId:j1,notes:""})).status, 409);
+  assert.equal((await api("/jobs",ids.c1,"POST",job)).status, 403);
+  assert.equal((await api(`/applications/${a1}`,ids.c1,"PATCH",{stage:"Hired",notes:""})).status, 403);
+});
+test("internal hiring notes never reach candidates; stage updates still do", async () => {
+  const changed = await api(`/applications/${a1}`,ids.e1,"PATCH",{stage:"Interview",notes:"CONFIDENTIAL hiring discussion"});
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.coverNote, "Candidate submission");
+  const candidate = await api("/applications",ids.c1);
+  assert.equal(candidate.body[0].stage, "Interview");
+  assert.equal(candidate.body[0].notes, "Candidate submission");
+  assert(!JSON.stringify(candidate.body).includes("CONFIDENTIAL"));
+  assert.equal((await api("/applications",ids.e1)).body[0].notes, "CONFIDENTIAL hiring discussion");
+});
+test("agency admin actions and data remain forbidden to candidate/employer accounts", async () => {
+  for (const who of [ids.c1, ids.e1]) for (const path of ["/summary","/activity"]) assert.equal((await api(path,who)).status, 403);
+  assert.equal((await api("/summary",ids.recruiter)).status, 200);
+  assert.equal((await api("/activity",ids.recruiter)).status, 200);
+  assert((await api("/talents",ids.recruiter)).body.some((t: {id:number}) => t.id === legacyTalent));
+  assert.equal((await api(`/talents/${legacyTalent}`,ids.recruiter,"PATCH",talent)).status, 200);
+  assert.equal((await api(`/jobs/${j2}`,ids.recruiter,"PATCH",job)).status, 200);
+});
+test("recruiters manage only owned work, with no access to another hiring team's notes", async () => {
+  const ownTalent = await api("/talents",ids.scopedRecruiter,"POST",talent);
+  const ownJob = await api("/jobs",ids.scopedRecruiter,"POST",job);
+  assert.equal(ownTalent.status,201);
+  assert.equal(ownJob.status,201);
+  createdTalents.push(ownTalent.body.id);
+  createdJobs.push(ownJob.body.id);
+  assert.equal((await api(`/talents/${t1}`,ids.scopedRecruiter,"PATCH",talent)).status,404);
+  assert.equal((await api(`/jobs/${j1}`,ids.scopedRecruiter,"PATCH",job)).status,404);
+  assert.equal((await api(`/applications/${a1}`,ids.scopedRecruiter,"PATCH",{stage:"Offer",notes:"Not permitted"})).status,404);
+  assert(!(await api("/talents",ids.scopedRecruiter)).body.some((t:{id:number})=>t.id===t1));
+  const outgoing = await api("/applications",ids.scopedRecruiter,"POST",{talentId:ownTalent.body.id,jobId:j1,notes:"Shared submission"});
+  assert.equal(outgoing.status,201);
+  assert.equal((await api(`/applications/${outgoing.body.id}`,ids.e1,"PATCH",{stage:"Interview",notes:"PRIVATE employer notes"})).status,200);
+  const visible = (await api("/applications",ids.scopedRecruiter)).body.find((a:{id:number})=>a.id===outgoing.body.id);
+  assert.equal(visible.notes,"Shared submission");
+  assert.equal(visible.canManage,false);
+  const incoming = await api("/applications",ids.c2,"POST",{talentId:t2,jobId:ownJob.body.id,notes:"Applicant submission"});
+  assert.equal(incoming.status,201);
+  assert((await api("/talents",ids.scopedRecruiter)).body.some((t:{id:number})=>t.id===t2));
+  assert.equal((await api(`/talents/${t2}`,ids.scopedRecruiter,"PATCH",talent)).status,404);
+  assert.equal((await api(`/applications/${incoming.body.id}`,ids.scopedRecruiter,"PATCH",{stage:"Offer",notes:"Recruiter's own hiring notes"})).status,200);
+  assert.equal((await api("/admin/overview",ids.scopedRecruiter)).status,403);
+  await pool.query("UPDATE jusoor_jobs SET is_example=true WHERE id=$1",[ownJob.body.id]);
+  for (const who of [undefined,ids.c2,ids.scopedRecruiter,ids.recruiter]) {
+    assert(!(await api("/jobs",who)).body.some((j:{id:number})=>j.id===ownJob.body.id));
+  }
+});
+test("verified invitations survive enrollment and disabling or demoting an account takes effect immediately", async () => {
+  await pool.query(`INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
+    VALUES ($1,'recruiter',$2,$3)`,[`${ids.invited}@example.invalid`,prefix,ids.recruiter]);
+  assert.equal((await api("/account",ids.invited)).body.role,"recruiter");
+  const legacy = await api("/me",ids.invited);
+  assert.equal(legacy.body.role,"recruiter");
+  assert.equal(legacy.body.isActive,true);
+  for (const who of [undefined,ids.c1,ids.e1,ids.scopedRecruiter]) {
+    assert.equal((await api("/admin/overview",who)).status,who ? 403 : 401);
+    assert.equal((await api(`/admin/accounts/${ids.invited}`,who,"PATCH",{isActive:false})).status,who ? 403 : 401);
+  }
+  assert.equal((await api("/admin/overview",ids.recruiter)).status,200);
+  assert.equal((await api(`/admin/accounts/${ids.invited}`,ids.recruiter,"PATCH",{isActive:false})).status,200);
+  for (const path of ["/account","/me","/talents","/applications","/admin/overview"]) assert.equal((await api(path,ids.invited)).status,403);
+  assert.equal((await api("/jobs",ids.invited,"POST",job)).status,403);
+  assert.equal((await api(`/admin/accounts/${ids.invited}`,ids.recruiter,"PATCH",{isActive:true,role:"employer"})).status,200);
+  assert.equal((await api("/account",ids.invited)).body.role,"employer");
+  assert.equal((await api("/talents",ids.invited,"POST",talent)).status,403);
+  assert.equal((await pool.query("SELECT role FROM jusoor_accounts WHERE user_id=$1",[ids.invited])).rows[0].role,"employer");
+});
+test("candidates can withdraw owned applications and owners can delete their own records", async () => {
+  assert.equal((await api(`/applications/${a1}`,ids.c1,"DELETE")).status, 204);
+  assert(!(await api("/applications",ids.e1)).body.some((a: {id:number}) => a.id === a1));
+  assert.equal((await api(`/talents/${t1}`,ids.c1,"DELETE")).status, 204);
+  assert.equal((await api(`/jobs/${j1}`,ids.e1,"DELETE")).status, 204);
+});

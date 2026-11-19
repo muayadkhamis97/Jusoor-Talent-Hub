@@ -5,204 +5,6 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-export type TalentInputCategory = typeof TalentInputCategory[keyof typeof TalentInputCategory];
-
-
-export const TalentInputCategory = {
-  Design: 'Design',
-  Engineering: 'Engineering',
-  Marketing: 'Marketing',
-  Product: 'Product',
-  Business: 'Business',
-} as const;
-
-export type TalentInputAvailability = typeof TalentInputAvailability[keyof typeof TalentInputAvailability];
-
-
-export const TalentInputAvailability = {
-  Available: 'Available',
-  Open_to_offers: 'Open to offers',
-  Unavailable: 'Unavailable',
-} as const;
-
-export interface TalentInput {
-  /**
-     * @minLength 1
-     * @maxLength 120
-     */
-  name: string;
-  /**
-     * @minLength 1
-     * @maxLength 120
-     */
-  role: string;
-  /**
-     * @minLength 1
-     * @maxLength 120
-     */
-  location: string;
-  category: TalentInputCategory;
-  /** @maxItems 15 */
-  skills: string[];
-  /**
-     * @minimum 0
-     * @maximum 60
-     */
-  experience: number;
-  /** @maxLength 3000 */
-  bio: string;
-  availability: TalentInputAvailability;
-}
-
-export type Talent = TalentInput & {
-  id: number;
-  createdAt: string;
-  isOwner?: boolean;
-};
-
-export type JobInputType = typeof JobInputType[keyof typeof JobInputType];
-
-
-export const JobInputType = {
-  'Full-time': 'Full-time',
-  'Part-time': 'Part-time',
-  Contract: 'Contract',
-} as const;
-
-export type JobInputCategory = typeof JobInputCategory[keyof typeof JobInputCategory];
-
-
-export const JobInputCategory = {
-  Design: 'Design',
-  Engineering: 'Engineering',
-  Marketing: 'Marketing',
-  Product: 'Product',
-  Business: 'Business',
-} as const;
-
-export type JobInputStatus = typeof JobInputStatus[keyof typeof JobInputStatus];
-
-
-export const JobInputStatus = {
-  Open: 'Open',
-  Closed: 'Closed',
-} as const;
-
-export interface JobInput {
-  /**
-     * @minLength 1
-     * @maxLength 150
-     */
-  title: string;
-  /**
-     * @minLength 1
-     * @maxLength 150
-     */
-  company: string;
-  /**
-     * @minLength 1
-     * @maxLength 120
-     */
-  location: string;
-  type: JobInputType;
-  category: JobInputCategory;
-  /** @maxLength 120 */
-  salary: string;
-  /**
-     * @minLength 1
-     * @maxLength 5000
-     */
-  description: string;
-  status: JobInputStatus;
-}
-
-export type Job = JobInput & {
-  id: number;
-  createdAt: string;
-  applicationCount: number;
-  isOwner?: boolean;
-};
-
-export interface ApplicationInput {
-  jobId: number;
-  /** @maxLength 3000 */
-  notes: string;
-}
-
-export type ApplicationUpdateStage = typeof ApplicationUpdateStage[keyof typeof ApplicationUpdateStage];
-
-
-export const ApplicationUpdateStage = {
-  Applied: 'Applied',
-  Shortlisted: 'Shortlisted',
-  Interview: 'Interview',
-  Offer: 'Offer',
-  Hired: 'Hired',
-  Rejected: 'Rejected',
-} as const;
-
-export interface ApplicationUpdate {
-  stage: ApplicationUpdateStage;
-  /** @maxLength 3000 */
-  notes: string;
-}
-
-export type ApplicationStage = typeof ApplicationStage[keyof typeof ApplicationStage];
-
-
-export const ApplicationStage = {
-  Applied: 'Applied',
-  Shortlisted: 'Shortlisted',
-  Interview: 'Interview',
-  Offer: 'Offer',
-  Hired: 'Hired',
-  Rejected: 'Rejected',
-} as const;
-
-export interface Application {
-  id: number;
-  talentId: number;
-  jobId: number;
-  notes: string;
-  stage: ApplicationStage;
-  talentName: string;
-  talentRole: string;
-  jobTitle: string;
-  company: string;
-  createdAt: string;
-  isOwner?: boolean;
-  canManage?: boolean;
-}
-
-export type AccountInputRole = typeof AccountInputRole[keyof typeof AccountInputRole];
-
-
-export const AccountInputRole = {
-  talent: 'talent',
-  employer: 'employer',
-} as const;
-
-export interface AccountInput {
-  role: AccountInputRole;
-}
-
-export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
-
-
-export const AccountRole = {
-  admin: 'admin',
-  recruiter: 'recruiter',
-  talent: 'talent',
-  employer: 'employer',
-} as const;
-
-export interface Account {
-  userId: string;
-  role: AccountRole;
-  email: string;
-  isActive: boolean;
-}
-
 export type AdminInviteInputRole = typeof AdminInviteInputRole[keyof typeof AdminInviteInputRole];
 
 
@@ -274,6 +76,236 @@ export interface AdminOverview {
   accounts: AdminAccount[];
   invites: AdminInvite[];
   counts: AdminOverviewCounts;
+}
+
+export type LegacyAccountInputRole = typeof LegacyAccountInputRole[keyof typeof LegacyAccountInputRole];
+
+
+export const LegacyAccountInputRole = {
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface LegacyAccountInput {
+  role: LegacyAccountInputRole;
+}
+
+export type LegacyAccountRole = typeof LegacyAccountRole[keyof typeof LegacyAccountRole];
+
+
+export const LegacyAccountRole = {
+  talent: 'talent',
+  employer: 'employer',
+  recruiter: 'recruiter',
+  admin: 'admin',
+} as const;
+
+export interface LegacyAccount {
+  userId: string;
+  role: LegacyAccountRole;
+  email: string;
+  isActive: boolean;
+}
+
+export type AccountInputRole = typeof AccountInputRole[keyof typeof AccountInputRole];
+
+
+export const AccountInputRole = {
+  candidate: 'candidate',
+  employer: 'employer',
+} as const;
+
+export interface AccountInput {
+  role: AccountInputRole;
+}
+
+/**
+ * @nullable
+ */
+export type AccountRole = typeof AccountRole[keyof typeof AccountRole] | null;
+
+
+export const AccountRole = {
+  candidate: 'candidate',
+  employer: 'employer',
+  recruiter: 'recruiter',
+  admin: 'admin',
+} as const;
+
+export interface Account {
+  userId: string;
+  /** @nullable */
+  role: AccountRole;
+}
+
+export type TalentInputCategory = typeof TalentInputCategory[keyof typeof TalentInputCategory];
+
+
+export const TalentInputCategory = {
+  Design: 'Design',
+  Engineering: 'Engineering',
+  Marketing: 'Marketing',
+  Product: 'Product',
+  Business: 'Business',
+} as const;
+
+export type TalentInputAvailability = typeof TalentInputAvailability[keyof typeof TalentInputAvailability];
+
+
+export const TalentInputAvailability = {
+  Available: 'Available',
+  Open_to_offers: 'Open to offers',
+  Unavailable: 'Unavailable',
+} as const;
+
+export interface TalentInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  role: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  location: string;
+  category: TalentInputCategory;
+  /** @maxItems 15 */
+  skills: string[];
+  /**
+     * @minimum 0
+     * @maximum 60
+     */
+  experience: number;
+  /** @maxLength 3000 */
+  bio: string;
+  availability: TalentInputAvailability;
+}
+
+export type Talent = TalentInput & {
+  id: number;
+  createdAt: string;
+  canManage: boolean;
+};
+
+export type JobInputType = typeof JobInputType[keyof typeof JobInputType];
+
+
+export const JobInputType = {
+  'Full-time': 'Full-time',
+  'Part-time': 'Part-time',
+  Contract: 'Contract',
+} as const;
+
+export type JobInputCategory = typeof JobInputCategory[keyof typeof JobInputCategory];
+
+
+export const JobInputCategory = {
+  Design: 'Design',
+  Engineering: 'Engineering',
+  Marketing: 'Marketing',
+  Product: 'Product',
+  Business: 'Business',
+} as const;
+
+export type JobInputStatus = typeof JobInputStatus[keyof typeof JobInputStatus];
+
+
+export const JobInputStatus = {
+  Open: 'Open',
+  Closed: 'Closed',
+} as const;
+
+export interface JobInput {
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  title: string;
+  /**
+     * @minLength 1
+     * @maxLength 150
+     */
+  company: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  location: string;
+  type: JobInputType;
+  category: JobInputCategory;
+  /** @maxLength 120 */
+  salary: string;
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
+  description: string;
+  status: JobInputStatus;
+}
+
+export type Job = JobInput & {
+  id: number;
+  createdAt: string;
+  applicationCount: number;
+  canManage: boolean;
+};
+
+export interface ApplicationInput {
+  talentId: number;
+  jobId: number;
+  /** @maxLength 3000 */
+  notes: string;
+}
+
+export type ApplicationUpdateStage = typeof ApplicationUpdateStage[keyof typeof ApplicationUpdateStage];
+
+
+export const ApplicationUpdateStage = {
+  Applied: 'Applied',
+  Shortlisted: 'Shortlisted',
+  Interview: 'Interview',
+  Offer: 'Offer',
+  Hired: 'Hired',
+  Rejected: 'Rejected',
+} as const;
+
+export interface ApplicationUpdate {
+  stage: ApplicationUpdateStage;
+  /** @maxLength 3000 */
+  notes: string;
+}
+
+export type ApplicationStage = typeof ApplicationStage[keyof typeof ApplicationStage];
+
+
+export const ApplicationStage = {
+  Applied: 'Applied',
+  Shortlisted: 'Shortlisted',
+  Interview: 'Interview',
+  Offer: 'Offer',
+  Hired: 'Hired',
+  Rejected: 'Rejected',
+} as const;
+
+export interface Application {
+  canManage: boolean;
+  id: number;
+  talentId: number;
+  jobId: number;
+  notes: string;
+  coverNote: string;
+  stage: ApplicationStage;
+  talentName: string;
+  talentRole: string;
+  jobTitle: string;
+  company: string;
+  createdAt: string;
 }
 
 export interface Count {

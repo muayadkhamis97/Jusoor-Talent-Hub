@@ -1,3 +1,4 @@
+@layer theme, base, clerk, components, utilities;
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..700&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=JetBrains+Mono:wght@400;500&display=swap');
 @layer theme, base, clerk, components, utilities;
 @import 'tailwindcss';
@@ -203,3 +204,12 @@ body::before {
   .hover-elevate-2:hover:not(.no-default-hover-elevate)::after, .active-elevate-2:active:not(.no-default-active-elevate)::after { background-color: var(--elevate-2); }
   .border.hover-elevate::after, .border.active-elevate::after, .border.hover-elevate-2::after, .border.active-elevate-2::after { inset: -1px; }
 }
+
+/* Clerk pseudo-states */
+.cl-formFieldInput::placeholder { color: hsl(190 15% 50%); opacity: 1; }
+.cl-formButtonPrimary:hover { background-color: hsl(14 68% 42%) !important; transform: translateY(-1px); }
+.cl-socialButtonsBlockButton:hover { background-color: hsl(36 35% 90%) !important; }
+.cl-footerActionLink:hover { color: hsl(14 68% 38%) !important; }
+.cl-formFieldInput:focus { border-color: hsl(14 68% 48%) !important; box-shadow: 0 0 0 3px hsl(14 68% 48% / 0.15) !important; }
+@keyframes pop { 0% { transform: scale(.85); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+.pop { animation: pop .35s cubic-bezier(.2,.7,.2,1) both; }

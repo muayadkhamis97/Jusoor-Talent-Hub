@@ -9,7 +9,6 @@ import type { AccountRole } from './accountRole';
 
 export interface Account {
   userId: string;
+  /** @nullable */
   role: AccountRole;
-  email: string;
-  isActive: boolean;
 }

@@ -8,26 +8,6 @@
 import * as zod from 'zod';
 
 
-export const GetCurrentAccountResponse = zod.object({
-  "userId": zod.string(),
-  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
-  "email": zod.string(),
-  "isActive": zod.boolean()
-})
-
-
-export const CreateCurrentAccountBody = zod.object({
-  "role": zod.enum(['talent', 'employer'])
-})
-
-export const CreateCurrentAccountResponse = zod.object({
-  "userId": zod.string(),
-  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
-  "email": zod.string(),
-  "isActive": zod.boolean()
-})
-
-
 export const GetAdminOverviewResponse = zod.object({
   "accounts": zod.array(zod.object({
   "userId": zod.string(),
@@ -92,6 +72,45 @@ export const UpdateAdminAccountResponse = zod.object({
 })
 
 
+export const GetCurrentAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.enum(['talent', 'employer', 'recruiter', 'admin']),
+  "email": zod.string(),
+  "isActive": zod.boolean()
+})
+
+
+export const CreateCurrentAccountBody = zod.object({
+  "role": zod.enum(['talent', 'employer'])
+})
+
+export const CreateCurrentAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.enum(['talent', 'employer', 'recruiter', 'admin']),
+  "email": zod.string(),
+  "isActive": zod.boolean()
+})
+
+
+export const GetAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.union([zod.literal('candidate'),zod.literal('employer'),zod.literal('recruiter'),zod.literal('admin'),zod.literal(null)]).nullable()
+})
+
+
+export const EnrollAccountBody = zod.object({
+  "role": zod.enum(['candidate', 'employer'])
+})
+
+export const EnrollAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.union([zod.literal('candidate'),zod.literal('employer'),zod.literal('recruiter'),zod.literal('admin'),zod.literal(null)]).nullable()
+})
+
+
+/**
+ * Candidates see owned profiles, employers see applicants to owned jobs, recruiters see all. Never public.
+ */
 export const listTalentsResponseOneNameMax = 120;
 
 export const listTalentsResponseOneRoleMax = 120;
@@ -119,7 +138,7 @@ export const ListTalentsResponseItem = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 export const ListTalentsResponse = zod.array(ListTalentsResponseItem)
 
@@ -177,7 +196,7 @@ export const CreateTalentResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 
 
@@ -238,7 +257,7 @@ export const UpdateTalentResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 
 
@@ -249,6 +268,9 @@ export const DeleteTalentParams = zod.object({
 export const DeleteTalentResponse = zod.void()
 
 
+/**
+ * Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers.
+ */
 export const listJobsResponseOneTitleMax = 150;
 
 export const listJobsResponseOneCompanyMax = 150;
@@ -274,7 +296,7 @@ export const ListJobsResponseItem = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
@@ -327,7 +349,7 @@ export const CreateJobResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 
 
@@ -383,7 +405,7 @@ export const UpdateJobResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "isOwner": zod.boolean().optional()
+  "canManage": zod.boolean()
 }))
 
 
@@ -394,19 +416,22 @@ export const DeleteJobParams = zod.object({
 export const DeleteJobResponse = zod.void()
 
 
+/**
+ * Ownership-scoped applications. Candidates receive only their submitted cover note in notes; internal notes are for the owning employer and recruiters.
+ */
 export const ListApplicationsResponseItem = zod.object({
+  "canManage": zod.boolean(),
   "id": zod.number().int(),
   "talentId": zod.number().int(),
   "jobId": zod.number().int(),
   "notes": zod.string(),
+  "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional(),
-  "canManage": zod.boolean().optional()
+  "createdAt": zod.string()
 })
 export const ListApplicationsResponse = zod.array(ListApplicationsResponseItem)
 
@@ -416,23 +441,24 @@ export const createApplicationBodyNotesMax = 3000;
 
 
 export const CreateApplicationBody = zod.object({
+  "talentId": zod.number().int(),
   "jobId": zod.number().int(),
   "notes": zod.string().max(createApplicationBodyNotesMax)
 })
 
 export const CreateApplicationResponse = zod.object({
+  "canManage": zod.boolean(),
   "id": zod.number().int(),
   "talentId": zod.number().int(),
   "jobId": zod.number().int(),
   "notes": zod.string(),
+  "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional(),
-  "canManage": zod.boolean().optional()
+  "createdAt": zod.string()
 })
 
 
@@ -450,18 +476,18 @@ export const UpdateApplicationBody = zod.object({
 })
 
 export const UpdateApplicationResponse = zod.object({
+  "canManage": zod.boolean(),
   "id": zod.number().int(),
   "talentId": zod.number().int(),
   "jobId": zod.number().int(),
   "notes": zod.string(),
+  "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string(),
-  "isOwner": zod.boolean().optional(),
-  "canManage": zod.boolean().optional()
+  "createdAt": zod.string()
 })
 
 

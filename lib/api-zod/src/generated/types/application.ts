@@ -8,16 +8,16 @@
 import type { ApplicationStage } from './applicationStage';
 
 export interface Application {
+  canManage: boolean;
   id: number;
   talentId: number;
   jobId: number;
   notes: string;
+  coverNote: string;
   stage: ApplicationStage;
   talentName: string;
   talentRole: string;
   jobTitle: string;
   company: string;
   createdAt: string;
-  isOwner?: boolean;
-  canManage?: boolean;
 }

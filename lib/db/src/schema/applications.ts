@@ -7,6 +7,7 @@ export const applicationsTable = pgTable("jusoor_applications", {
   jobId: integer("job_id").notNull().references(() => jobsTable.id, { onDelete: "cascade" }),
   stage: text("stage").notNull().default("Applied"),
   notes: text("notes").notNull().default(""),
+  coverNote: text("cover_note").notNull().default(""),
   isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [unique().on(t.talentId, t.jobId)]);

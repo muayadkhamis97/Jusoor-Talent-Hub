@@ -26,26 +26,47 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 ## Architecture decisions
 
-- App roles stay in PostgreSQL and are checked in API routes; Clerk authenticates identities but client metadata never grants app permissions.
-- The first platform admin is bootstrapped only from the configured, verified email; ordinary sign-up cannot select admin or recruiter.
-- Admin-issued invitations assign recruiter/talent roles only after the invited person verifies their email. Recruiters own and manage only records they create.
-- An admin-created talent profile is a directory record, not a login; invite the person separately if they need an account.
+- Clerk authenticates identities; PostgreSQL owns app roles and active-access decisions. Client metadata never grants permissions.
+- The initial platform admin can be bootstrapped only from `JUSOOR_INITIAL_ADMIN_EMAIL` after that primary email is verified.
+- Admin-issued recruiter/talent invitations are redeemed only against a verified primary email. Ordinary signup cannot select admin or recruiter.
 
 ## Product
 
 - Public agency website, talent directory, jobs, and a recruitment workspace.
-- A public Career Development Program page links to Jusoor’s program projects, published outcome figures, and participant stories.
-- Clerk sign-in with talent and employer self-registration plus admin-issued recruiter/talent invitations.
-- Public visitors can browse openings. Signed-in employers can browse talent profiles and manage their own openings and applications.
-- Recruiters can create and manage their own talent profiles, openings, and related work. Admins can manage platform records, invitations, and member access.
-- Talent accounts can manage their own profile, apply to openings, and track their application stages; employer notes are visible only to the opening owner.
-- Existing example rows are retained in the database but hidden from the app and excluded from counts.
+- The original release was a shared demonstration. Pre-authentication records do not establish anyone's identity or ownership.
+- Clerk authentication and database-backed candidate/employer/recruiter roles protect recruitment records. Agency pages and open jobs stay public.
+- The public Career Development Program page retains its project links, published outcomes, and participant stories.
 
 ## Brand
 
-- Use the official Jusoor logo assets. Primary brand colors are red `#C0212E` and gray `#6E7073`.
-- Keep clear space around the logo at least equal to the red square's height; prefer top-left placement and keep digital logo height at or above 20px.
+- Use official Jusoor logo assets, with red `#C0212E` and gray `#6E7073`.
+- Keep clear space around the logo at least equal to the red square's height, prefer top-left placement, and keep digital logo height at or above 20px.
 - Use the full-color logo on light backgrounds and the white variant on brand-red or dark backgrounds.
+
+## Secure accounts
+
+- Clerk verifies identity. The application database owns role assignments; users may choose candidate or employer once, never recruiter.
+- Candidates manage their own profiles and applications. Employers manage only their own jobs and those jobs' applicants. Recruiters manage their own profiles, jobs, and related applications; only platform admins have platform-wide access.
+- Talent profiles are not a public directory. Applying makes a profile visible to that job's employer. Withdrawing the last application to an employer removes that employer's access.
+- Candidate cover notes and internal hiring notes are stored separately. Internal notes never appear in candidate responses.
+- Example records remain hidden from lists and counts. Unowned records stay unowned; never infer ownership from a matching name or email. Previously authenticated Clerk-ID ownership is preserved.
+- The admin page retains member access controls and recruiter/talent invitations. Disabling an account or changing its role takes effect on its next API request.
+- `jusoor_users` is the access-control authority. The ownership identity table is synchronized transactionally, so older foreign keys remain valid without overriding newer role or disabled-access decisions.
+- Identity changes remount the client query scope and clear cached data and form state.
+- The server first runs the idempotent recruitment baseline, then the additive account migration before listening, including in the target runtime environment. Both preserve existing data and ownership. A failed migration stops startup. The post-merge script runs the same sequence; no destructive schema push is used.
+- `pnpm --filter @workspace/api-server run migrate:accounts` applies the same migration explicitly.
+- `pnpm --filter @workspace/api-server run test:authorization` tests HTTP ownership rules against the development database, using synthetic fixtures that are cleaned up afterward. Its isolated identity adapter is never mounted by the production app.
+- `pnpm --filter @workspace/api-server run test:migrations` builds the real server and tests fresh-schema initialization, legacy data preservation, repeated migrations, defaults/constraints/cascades, and real server startup/restart using isolated temporary database schemas.
+
+### First recruiter
+
+There is no automatic first-user privilege grant and no shared recruiter password.
+The platform admin can invite recruiters through the admin page. The following explicit operator command is also available:
+1. Have the intended recruiter sign up and verify their email in the target Clerk environment.
+2. A trusted operator runs `pnpm --filter @workspace/api-server run grant:recruiter <verified-email>` in that same environment.
+3. Refresh the account to load its new role. This command only grants an explicitly selected, already verified user; it does not create accounts.
+
+Development and production have separate Clerk identities. A development grant does not grant production access. Run the command with that environment's own Clerk configuration and database; never copy production credentials into development. No recruiter has been preselected or granted access by this task.
 
 ## User preferences
 

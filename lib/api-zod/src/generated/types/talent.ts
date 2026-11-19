@@ -10,5 +10,5 @@ import type { TalentInput } from './talentInput';
 export type Talent = TalentInput & {
   id: number;
   createdAt: string;
-  isOwner?: boolean;
+  canManage: boolean;
 };

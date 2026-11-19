@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, Plus, Search } from 'lucide-react';
 import { useListJobs, getListJobsQueryKey } from '@workspace/api-client-react';
-import { CardSkeletons, CategoryTag, EmptyState, ErrorState, PageHead } from '@/components/bits';
+import { CardSkeletons, CategoryTag, DemoNotice, EmptyState, ErrorState, PageHead } from '@/components/bits';
 import { JobDialog } from '@/components/forms';
 import { CATEGORIES, JOB_TYPES, POLL, ago, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/account-context';
+import { useAccount } from '@/lib/account';
 
 export default function JobsPage() {
-  const { account } = useAccount();
   const { data, isLoading, error, refetch } = useListJobs({ query: { queryKey: getListJobsQueryKey(), refetchInterval: POLL } });
+  const { can } = useAccount();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('All');
   const [type, setType] = useState('All');
@@ -27,7 +27,7 @@ export default function JobsPage() {
   return (
     <div className="mx-auto max-w-7xl px-5 py-12 md:py-16 space-y-10">
       <PageHead eyebrow="Openings" title={<>Work worth <em className="text-clay">crossing for.</em></>}>
-        {(account?.role === 'employer' || account?.role === 'recruiter' || account?.role === 'admin') && <button data-testid="button-add-job" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
+        {can.createJob && <button data-testid="button-add-job" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
           <Plus className="h-4 w-4" /> Post opening
         </button>}
       </PageHead>
@@ -54,8 +54,8 @@ export default function JobsPage() {
       {isLoading ? <CardSkeletons n={4} /> : error ? <ErrorState message={errMsg(error)} onRetry={() => refetch()} /> :
         list.length === 0 ? (
           <EmptyState title={data?.length ? 'Nothing matches those filters' : 'No openings yet'}
-            body={data?.length ? 'Loosen the filters or check closed roles.' : 'New openings from employers will appear here.'}
-            action={account?.role === 'employer' || account?.role === 'recruiter' || account?.role === 'admin' ? <button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Post opening</button> : undefined} />
+            body={data?.length ? 'Loosen the filters or check closed roles.' : 'New roles are added regularly. Check back soon.'}
+            action={can.createJob ? <button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Post opening</button> : undefined} />
         ) : (
           <div className="space-y-3">
             {list.map((j, i) => (
@@ -66,13 +66,14 @@ export default function JobsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <CategoryTag c={j.category} />
                     <span className="font-mono text-[11px] text-muted-foreground">{j.type}</span>
+                    {j.canManage && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px]">Yours</span>}
                     {j.status === 'Closed' && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">Closed</span>}
                   </div>
                   <p className="mt-2 font-display text-2xl md:text-3xl font-light transition group-hover:text-clay">{j.title}</p>
                   <p className="mt-1 text-sm text-foreground/70">{j.company} · {j.location}{j.salary && <> · <span className="font-mono text-xs">{j.salary}</span></>}</p>
                 </div>
                 <div className="flex items-center gap-6 md:justify-end">
-                  <div className="text-right"><p className="font-display text-2xl">{j.applicationCount}</p><p className="text-[11px] text-muted-foreground">applications</p></div>
+                  {j.canManage && <div className="text-right" data-testid={`text-app-count-${j.id}`}><p className="font-display text-2xl">{j.applicationCount}</p><p className="text-[11px] text-muted-foreground">applications</p></div>}
                   <p className="hidden sm:block text-xs text-muted-foreground w-24 text-right">{ago(j.createdAt)}</p>
                   <span className="grid h-11 w-11 place-items-center rounded-full border transition group-hover:bg-clay group-hover:text-primary-foreground group-hover:border-clay group-hover:rotate-45"><ArrowUpRight className="h-4 w-4" /></span>
                 </div>
@@ -80,7 +81,8 @@ export default function JobsPage() {
             ))}
           </div>
         )}
-      {(account?.role === 'employer' || account?.role === 'recruiter' || account?.role === 'admin') && <JobDialog open={open} onOpenChange={setOpen} />}
+      <DemoNotice />
+      {can.createJob && <JobDialog open={open} onOpenChange={setOpen} />}
     </div>
   );
 }

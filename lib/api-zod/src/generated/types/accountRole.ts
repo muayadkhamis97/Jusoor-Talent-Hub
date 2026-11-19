@@ -6,12 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
+/**
+ * @nullable
+ */
+export type AccountRole = typeof AccountRole[keyof typeof AccountRole] | null;
 
 
 export const AccountRole = {
-  admin: 'admin',
-  recruiter: 'recruiter',
-  talent: 'talent',
+  candidate: 'candidate',
   employer: 'employer',
+  recruiter: 'recruiter',
+  admin: 'admin',
 } as const;

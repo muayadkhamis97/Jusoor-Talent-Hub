@@ -1,1 +1,2 @@
 - [Product scope](product-scope.md) — Jusoor combines an agency website, employer–talent discovery, and recruitment/application management.
+- [Recruitment privacy](recruitment-privacy.md) — legacy demo records cannot establish ownership; employer access must not be inferred from company names.

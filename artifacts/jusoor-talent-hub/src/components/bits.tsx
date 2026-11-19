@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { AlertTriangle, RotateCw } from 'lucide-react';
+import { AlertTriangle, RotateCw, ShieldAlert } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { CATEGORY_TONE, initials } from '@/lib/jusoor';
 
-const MONO_TONES = ['bg-clay text-primary-foreground', 'bg-ink text-sand', 'bg-saffron text-ink', 'bg-secondary text-secondary-foreground', 'bg-[hsl(355_40%_82%)] text-ink'];
+const MONO_TONES = ['bg-clay text-primary-foreground', 'bg-ink text-sand', 'bg-saffron text-ink', 'bg-[hsl(160_30%_38%)] text-sand', 'bg-[hsl(340_35%_45%)] text-sand'];
 
 export function Monogram({ name, size = 'md', className }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const tone = MONO_TONES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % MONO_TONES.length];
@@ -22,6 +22,17 @@ export function Monogram({ name, size = 'md', className }: { name: string; size?
 
 export function CategoryTag({ c }: { c: string }) {
   return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-wide', CATEGORY_TONE[c] ?? 'bg-muted')}>{c}</span>;
+}
+
+export function DemoNotice({ compact }: { compact?: boolean }) {
+  return (
+    <div data-testid="notice-privacy" className={cn('flex items-start gap-3 rounded-xl border border-dashed border-clay/40 bg-accent/50 text-sm', compact ? 'p-3' : 'p-4')}>
+      <ShieldAlert className="h-4 w-4 mt-0.5 text-clay shrink-0" />
+      <p className="text-foreground/80">
+        <strong className="font-semibold">Private by design.</strong> Talent profiles are seen only by their owner, employers they apply to, and Jusoor recruiters. A candidate's cover note goes to the hiring team; the hiring team's notes stay internal. Open roles are public.{!compact && ' A few older example records from the original demo remain for illustration.'}
+      </p>
+    </div>
+  );
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -64,8 +75,8 @@ export function CardSkeletons({ n = 6 }: { n?: number }) {
 }
 
 export function ConfirmDelete({
-  open, onOpenChange, title, description, onConfirm, confirmLabel = 'Delete permanently',
-}: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; onConfirm: () => Promise<unknown>; confirmLabel?: string }) {
+  open, onOpenChange, title, description, onConfirm, confirmLabel = 'Delete permanently', busyLabel = 'Deleting…', cancelLabel = 'Keep it',
+}: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; onConfirm: () => Promise<unknown>; confirmLabel?: string; busyLabel?: string; cancelLabel?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
@@ -75,7 +86,7 @@ export function ConfirmDelete({
           <AlertDialogDescription asChild><div className="text-sm text-muted-foreground space-y-2">{description}</div></AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel data-testid="button-cancel-delete" disabled={busy} className="rounded-full">Keep it</AlertDialogCancel>
+          <AlertDialogCancel data-testid="button-cancel-delete" disabled={busy} className="rounded-full">{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
             data-testid="button-confirm-delete"
             disabled={busy}
@@ -86,7 +97,7 @@ export function ConfirmDelete({
               try { await onConfirm(); onOpenChange(false); } catch { /* caller toasts */ } finally { setBusy(false); }
             }}
           >
-            {busy ? 'Working…' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

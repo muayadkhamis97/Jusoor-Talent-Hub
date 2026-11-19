@@ -1,15 +1,10 @@
 import express, { type Express } from "express";
-import cors from "cors";
-import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
-import {
-  CLERK_PROXY_PATH,
-  clerkProxyMiddleware,
-  getClerkProxyHost,
-} from "./middlewares/clerkProxyMiddleware";
+import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { CLERK_PROXY_PATH, clerkProxyMiddleware, getClerkProxyHost } from "./middlewares/clerkProxyMiddleware";
 
 const app: Express = express();
 
@@ -33,10 +28,20 @@ app.use(
   }),
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
-app.use(cors({ credentials: true, origin: true }));
+// All web clients use this origin. Do not enable credentialed cross-origin API reads.
+app.use((req, res, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.headers.origin) {
+    let originHost: string;
+    try { originHost = new URL(req.headers.origin).host; }
+    catch { res.status(403).json({ error: "Invalid request origin." }); return; }
+    if (originHost !== getClerkProxyHost(req)) {
+      res.status(403).json({ error: "Cross-origin changes are not allowed." }); return;
+    }
+  }
+  next();
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
 app.use(
   clerkMiddleware((req) => ({
     publishableKey: publishableKeyFromHost(

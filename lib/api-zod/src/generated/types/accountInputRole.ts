@@ -10,6 +10,6 @@ export type AccountInputRole = typeof AccountInputRole[keyof typeof AccountInput
 
 
 export const AccountInputRole = {
-  talent: 'talent',
+  candidate: 'candidate',
   employer: 'employer',
 } as const;

@@ -1,205 +1,213 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
-import { Search, Trash2 } from 'lucide-react';
+import { useUser } from '@clerk/react';
+import { ArrowUpRight, Briefcase, MapPin, Pencil, Plus, Search, UserRound } from 'lucide-react';
 import {
-  useGetSummary, getGetSummaryQueryKey, useListActivity, getListActivityQueryKey, useListApplications, getListApplicationsQueryKey,
-  useUpdateApplication, useDeleteApplication, type Application, type ApplicationUpdate,
+  useListTalents, getListTalentsQueryKey, useListJobs, getListJobsQueryKey, useListApplications, getListApplicationsQueryKey,
+  useGetSummary, getGetSummaryQueryKey, useListActivity, getListActivityQueryKey, type Talent, type Job,
 } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { ConfirmDelete, EmptyState, ErrorState, Monogram, PageHead } from '@/components/bits';
-import { Field, fieldCls } from '@/components/forms';
-import { POLL, STAGES, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
-import { useToast } from '@/hooks/use-toast';
+import { CategoryTag, DemoNotice, EmptyState, ErrorState, Monogram } from '@/components/bits';
+import { ApplicationCard } from '@/components/applications';
+import { JobDialog, TalentDialog } from '@/components/forms';
+import { useAccount, ROLE_LABEL, type Role } from '@/lib/account';
+import { AVAIL_DOT, POLL, STAGES, ago, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/account-context';
 
-export default function Workspace() {
-  const { account } = useAccount();
-  const summary = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), refetchInterval: POLL } });
-  const activity = useListActivity({ query: { queryKey: getListActivityQueryKey(), refetchInterval: POLL } });
-  const apps = useListApplications({ query: { queryKey: getListApplicationsQueryKey(), refetchInterval: POLL } });
-  const [stage, setStage] = useState('All');
-  const [q, setQ] = useState('');
-  const [selected, setSelected] = useState<Application | null>(null);
-
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return (apps.data ?? []).filter((a) => (stage === 'All' || a.stage === stage) && (!s || [a.talentName, a.jobTitle, a.company].join(' ').toLowerCase().includes(s)));
-  }, [apps.data, stage, q]);
-
-  const s = summary.data;
-  const maxStage = Math.max(1, ...(s?.stages.map((x) => x.count) ?? [1]));
-  const maxCat = Math.max(1, ...(s?.categories.map((x) => x.count) ?? [1]));
-
+function Section({ eyebrow, title, action, children }: { eyebrow: string; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-7xl px-5 py-12 md:py-16 space-y-10">
-      <PageHead eyebrow={account?.role === 'talent' ? 'Talent workspace' : 'Recruitment workspace'} title={account?.role === 'talent' ? <>Your next <em className="text-clay">move.</em></> : <>Where every <em className="text-clay">match</em> stands.</>} />
-
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-2xl border bg-border rise">
-        {summary.isLoading ? [0, 1, 2, 3].map((i) => <div key={i} className="bg-card p-6"><Skeleton className="h-10 w-16" /></div>) :
-          summary.error ? <div className="col-span-full bg-card p-4"><ErrorState message={errMsg(summary.error)} onRetry={() => summary.refetch()} /></div> :
-          s && [['Talent profiles', s.talents], ['Open roles', s.openJobs], ['Applications', s.applications], ['Hired', s.hired]].map(([k, v], i) => (
-            <div key={k} className={cn('p-6', i === 3 ? 'bg-ink text-sand' : 'bg-card')}>
-              <p className={cn('font-mono text-[10px] uppercase tracking-[0.18em]', i === 3 ? 'text-saffron' : 'text-muted-foreground')}>{k}</p>
-              <p className="mt-2 font-display text-5xl font-light" data-testid={`kpi-${i}`}>{v}</p>
-            </div>
-          ))}
+    <section className="rise">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><p className="font-mono text-[11px] uppercase tracking-[0.2em] text-clay">{eyebrow}</p><h2 className="mt-1 text-3xl font-light">{title}</h2></div>
+        {action}
       </div>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
 
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-        <div className="rounded-2xl border bg-card p-6">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Pipeline</p>
-          <div className="mt-5 space-y-3">
-            {summary.isLoading ? <Skeleton className="h-40" /> : s?.stages.map((x) => (
-              <button key={x.name} onClick={() => setStage(stage === x.name ? 'All' : x.name)} data-testid={`bar-stage-${x.name}`} className="group grid w-full grid-cols-[90px_1fr_32px] items-center gap-3 text-left">
-                <span className={cn('text-sm', stage === x.name && 'text-clay font-medium')}>{x.name}</span>
-                <span className="h-7 rounded-md bg-muted overflow-hidden">
-                  <span className={cn('block h-full origin-left rounded-md transition-transform duration-700', x.name === 'Rejected' ? 'bg-destructive/40' : x.name === 'Hired' ? 'bg-ink' : 'bg-clay/80 group-hover:bg-clay')}
-                    style={{ transform: `scaleX(${x.count / maxStage})` }} />
-                </span>
-                <span className="font-mono text-sm text-right">{x.count}</span>
-              </button>
+const btn = 'inline-flex items-center gap-2 rounded-full bg-clay px-4 py-2 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md';
+
+function ProfilesPanel({ role }: { role: Role }) {
+  const q = useListTalents({ query: { queryKey: getListTalentsQueryKey(), refetchInterval: POLL } });
+  const [dialog, setDialog] = useState<{ open: boolean; t?: Talent }>({ open: false });
+  const list = role === 'recruiter' ? (q.data ?? []).slice(0, 6) : q.data ?? [];
+  return (
+    <Section eyebrow={role === 'candidate' ? 'Private' : 'Talent'} title={role === 'candidate' ? 'Your profiles' : 'Recent profiles'}
+      action={<div className="flex gap-2">{role === 'recruiter' && <Link href="/talent" className="rounded-full border px-4 py-2 text-sm hover:bg-card">All talent</Link>}<button data-testid="button-new-profile" onClick={() => setDialog({ open: true })} className={btn}><Plus className="h-4 w-4" /> New profile</button></div>}>
+      {q.isLoading ? <div className="grid gap-3 sm:grid-cols-2"><Skeleton className="h-28 rounded-2xl" /><Skeleton className="h-28 rounded-2xl" /></div>
+        : q.error ? <ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} />
+        : list.length === 0 ? <EmptyState title="No profile yet" body="Your profile is what employers see when you apply. Nobody else can browse it." action={<button onClick={() => setDialog({ open: true })} className={btn}>Create your profile</button>} />
+        : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {list.map((t) => (
+              <div key={t.id} data-testid={`card-my-talent-${t.id}`} className="group flex items-start gap-4 rounded-2xl border bg-card p-5 transition hover:shadow-md hover:border-clay/40">
+                <Monogram name={t.name} />
+                <Link href={`/talent/${t.id}`} className="min-w-0 flex-1">
+                  <p className="font-display text-xl truncate group-hover:text-clay transition">{t.name}</p>
+                  <p className="text-sm text-foreground/70 truncate">{t.role}</p>
+                  <p className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{t.location}</span><span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[t.availability])} />{t.availability}</span></p>
+                </Link>
+                {t.canManage && <button data-testid={`button-edit-my-talent-${t.id}`} aria-label="Edit profile" onClick={() => setDialog({ open: true, t })} className="rounded-full border p-2 transition hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button>}
+              </div>
             ))}
           </div>
-          {s && s.categories.length > 0 && (
-            <>
-              <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Talent by category</p>
-              <div className="mt-4 flex items-end gap-3 h-28">
-                {s.categories.map((c) => (
-                  <div key={c.name} className="flex flex-1 flex-col items-center gap-2 h-full justify-end">
-                    <span className="font-mono text-xs">{c.count}</span>
-                    <span className="w-full rounded-t-md bg-saffron/80 origin-bottom transition-transform duration-700" style={{ height: '100%', transform: `scaleY(${Math.max(0.04, c.count / maxCat)})` }} />
-                    <span className="text-[11px] text-muted-foreground truncate max-w-full">{c.name}</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-        <div className="rounded-2xl border bg-card p-6">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Recent activity</p>
-          <ol className="mt-5 relative space-y-5 border-l pl-5 max-h-[420px] overflow-y-auto">
-            {activity.isLoading ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-10" />) :
-              activity.error ? <ErrorState message={errMsg(activity.error)} onRetry={() => activity.refetch()} /> :
-              !activity.data?.length ? <p className="text-sm text-muted-foreground">Nothing has happened yet.</p> :
-              activity.data.map((a) => (
-                <li key={a.id} className="relative" data-testid={`activity-${a.id}`}>
-                  <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-clay ring-4 ring-card" />
-                  <p className="text-sm">{a.message}</p>
-                  <p className="text-xs text-muted-foreground">{ago(a.createdAt)}</p>
-                </li>
-              ))}
-          </ol>
-        </div>
-      </div>
+        )}
+      <TalentDialog open={dialog.open} onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))} talent={dialog.t} />
+    </Section>
+  );
+}
 
-      {/* Applications */}
-      <section className="space-y-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <h2 className="text-3xl font-light">Applications</h2>
-          <div className="relative md:w-72">
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input data-testid="input-search-applications" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by person or role" className="w-full rounded-full border bg-card py-2.5 pl-10 pr-4 text-sm outline-none focus:border-clay" />
+function JobsPanel({ role }: { role: Role }) {
+  const q = useListJobs({ query: { queryKey: getListJobsQueryKey(), refetchInterval: POLL } });
+  const [dialog, setDialog] = useState<{ open: boolean; j?: Job }>({ open: false });
+  const mine = (q.data ?? []).filter((j) => j.canManage);
+  const list = role === 'recruiter' ? mine.slice(0, 6) : mine;
+  return (
+    <Section eyebrow="Openings" title={role === 'employer' ? 'Your openings' : 'Openings'}
+      action={<button data-testid="button-new-job" onClick={() => setDialog({ open: true })} className={btn}><Plus className="h-4 w-4" /> Post opening</button>}>
+      {q.isLoading ? <Skeleton className="h-24 rounded-2xl" /> : q.error ? <ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} />
+        : list.length === 0 ? <EmptyState title="No openings yet" body="Post a role and it appears on the public openings list. Only you see who applies." action={<button onClick={() => setDialog({ open: true })} className={btn}>Post your first opening</button>} />
+        : (
+          <div className="divide-y rounded-2xl border bg-card">
+            {list.map((j) => (
+              <div key={j.id} data-testid={`row-my-job-${j.id}`} className="group flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+                <Link href={`/jobs/${j.id}`} className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2"><CategoryTag c={j.category} /><span className={cn('rounded-full px-2 py-0.5 text-[11px]', j.status === 'Open' ? 'bg-[hsl(160_35%_82%)] text-[hsl(160_45%_20%)]' : 'bg-muted')}>{j.status === 'Open' ? 'Public' : 'Closed · private'}</span></div>
+                  <p className="mt-1.5 font-display text-xl truncate group-hover:text-clay transition">{j.title}</p>
+                  <p className="text-xs text-muted-foreground">{j.company} · {j.location} · {ago(j.createdAt)}</p>
+                </Link>
+                <div className="flex items-center gap-4">
+                  <div className="text-right"><p className="font-display text-2xl">{j.applicationCount}</p><p className="text-[11px] text-muted-foreground">applicants</p></div>
+                  <button data-testid={`button-edit-my-job-${j.id}`} aria-label="Edit opening" onClick={() => setDialog({ open: true, j })} className="rounded-full border p-2 transition hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {['All', ...STAGES].map((x) => (
-            <button key={x} data-testid={`filter-stage-${x}`} onClick={() => setStage(x)} className={cn('shrink-0 rounded-full border px-3.5 py-1.5 text-sm transition', stage === x ? 'bg-ink text-sand border-ink' : 'bg-card')}>{x}</button>
+        )}
+      <JobDialog open={dialog.open} onOpenChange={(o) => setDialog((d) => ({ ...d, open: o }))} job={dialog.j} />
+    </Section>
+  );
+}
+
+function ApplicationsPanel({ role, stage, setStage }: { role: Role; stage: string; setStage: (stage: string) => void }) {
+  const q = useListApplications({ query: { queryKey: getListApplicationsQueryKey(), refetchInterval: POLL } });
+  const [search, setSearch] = useState('');
+  const list = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (q.data ?? []).filter((a) => (stage === 'All' || a.stage === stage) &&
+      (!term || [a.talentName, a.jobTitle, a.company].join(' ').toLowerCase().includes(term)));
+  }, [q.data, stage, search]);
+  const counts = useMemo(() => Object.fromEntries(STAGES.map((s) => [s, (q.data ?? []).filter((a) => a.stage === s).length])), [q.data]);
+  return (
+    <Section eyebrow={role === 'candidate' ? 'Your journey' : 'Pipeline'} title={role === 'candidate' ? 'Your applications' : 'Applications'}
+      action={role === 'candidate' ? <Link href="/jobs" className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm hover:bg-card">Browse openings <ArrowUpRight className="h-3.5 w-3.5" /></Link> : undefined}>
+      <div className="relative mb-4 max-w-md">
+        <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input data-testid="input-search-applications" aria-label="Filter applications by person, role or company" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter by person or role" className="w-full rounded-full border bg-card py-2.5 pl-10 pr-4 text-sm outline-none focus:border-clay" />
+      </div>
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {['All', ...STAGES].map((s) => (
+          <button key={s} data-testid={`filter-app-stage-${s.toLowerCase()}`} onClick={() => setStage(s)}
+            className={cn('rounded-full border px-3 py-1 text-xs transition', stage === s ? 'bg-ink text-sand border-ink' : 'bg-card hover:border-foreground/30')}>
+            {s}{s !== 'All' && <span className="ml-1.5 opacity-60">{counts[s] ?? 0}</span>}
+          </button>
+        ))}
+      </div>
+      {q.isLoading ? <div className="space-y-3"><Skeleton className="h-40 rounded-2xl" /><Skeleton className="h-40 rounded-2xl" /></div>
+        : q.error ? <ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} />
+        : list.length === 0 ? <EmptyState title={q.data?.length ? `Nothing at ${stage}` : role === 'candidate' ? 'No applications yet' : 'No applications yet'}
+            body={q.data?.length ? 'Try another stage.' : role === 'candidate' ? 'Find an open role and apply with your profile.' : 'Applications to your openings will land here.'} />
+        : <div className="grid gap-4">{list.map((a, i) => <ApplicationCard key={a.id} app={a} role={role} index={i} />)}</div>}
+    </Section>
+  );
+}
+
+function AgencyStats({ stage, setStage }: { stage: string; setStage: (stage: string) => void }) {
+  const s = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), refetchInterval: POLL } });
+  const act = useListActivity({ query: { queryKey: getListActivityQueryKey(), refetchInterval: POLL } });
+  const maxStage = Math.max(1, ...(s.data?.stages.map((x) => x.count) ?? [1]));
+  const maxCat = Math.max(1, ...(s.data?.categories.map((x) => x.count) ?? [1]));
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] rise">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-px overflow-hidden rounded-2xl border bg-border">
+        {s.isLoading ? [0, 1, 2, 3].map((i) => <div key={i} className="bg-card p-5"><Skeleton className="h-8 w-12" /></div>)
+          : s.error ? <div className="col-span-full bg-card p-5"><ErrorState message={errMsg(s.error)} onRetry={() => s.refetch()} /></div>
+          : s.data && ([['Profiles', s.data.talents], ['Open roles', s.data.openJobs], ['Applications', s.data.applications], ['Hired', s.data.hired]] as const).map(([k, v]) => (
+            <div key={k} className="bg-card p-5"><p className="font-display text-4xl font-light" data-testid={`stat-${k.toLowerCase().replace(' ', '-')}`}>{v}</p><p className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{k}</p></div>
           ))}
-        </div>
-        {apps.isLoading ? <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-xl" />)}</div> :
-          apps.error ? <ErrorState message={errMsg(apps.error)} onRetry={() => apps.refetch()} /> :
-          list.length === 0 ? (
-            <EmptyState title={apps.data?.length ? 'No applications at this stage' : 'No applications yet'}
-              body={apps.data?.length ? 'Pick another stage or clear the search.' : 'Open a role and put a talent profile forward to start the pipeline.'}
-              action={<Link href="/jobs" className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Browse openings</Link>} />
-          ) : (
-            <div className="overflow-hidden rounded-2xl border bg-card divide-y">
-              {list.map((a) => (
-                <button key={a.id} data-testid={`row-application-${a.id}`} onClick={() => setSelected(a)} className="group grid w-full gap-3 px-4 py-4 text-left transition hover:bg-muted/50 md:grid-cols-[1.2fr_1.2fr_auto_auto] md:items-center">
-                  <span className="flex items-center gap-3 min-w-0"><Monogram name={a.talentName} size="sm" /><span className="min-w-0"><span className="block font-medium truncate">{a.talentName}</span><span className="block text-xs text-muted-foreground truncate">{a.talentRole}</span></span></span>
-                  <span className="min-w-0"><span className="block text-sm truncate">{a.jobTitle}</span><span className="block text-xs text-muted-foreground truncate">{a.company}</span></span>
-                  <span className={cn('justify-self-start rounded-full px-2.5 py-0.5 text-xs', STAGE_TONE[a.stage])}>{a.stage}</span>
-                  <span className="text-xs text-muted-foreground md:w-28 md:text-right">{ago(a.createdAt)}</span>
+      </div>
+      <div className="rounded-2xl border bg-card p-5">
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Recent activity</p>
+        <ul className="mt-3 space-y-2.5 max-h-44 overflow-y-auto pr-1">
+          {act.isLoading ? <Skeleton className="h-4 w-full" /> : act.error ? <li className="text-sm text-destructive">{errMsg(act.error)}</li>
+            : (act.data ?? []).length === 0 ? <li className="text-sm text-muted-foreground">Quiet so far.</li>
+            : (act.data ?? []).slice(0, 12).map((a) => <li key={a.id} className="flex justify-between gap-3 text-sm"><span className="text-foreground/80">{a.message}</span><span className="shrink-0 font-mono text-[10px] text-muted-foreground">{ago(a.createdAt)}</span></li>)}
+        </ul>
+      </div>
+      {s.data && (
+        <div className="rounded-2xl border bg-card p-6 lg:col-span-2 grid gap-8 md:grid-cols-2">
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Pipeline</p>
+            <div className="mt-5 space-y-3">
+              {s.data.stages.map((x) => (
+                <button key={x.name} onClick={() => setStage(stage === x.name ? 'All' : x.name)} data-testid={`bar-stage-${x.name}`} className="group grid w-full grid-cols-[90px_1fr_32px] items-center gap-3 text-left" aria-label={`${x.name}: ${x.count} applications`}>
+                  <span className={cn('text-sm', stage === x.name && 'text-clay font-medium')}>{x.name}</span>
+                  <span className="h-7 rounded-md bg-muted overflow-hidden">
+                    <span className={cn('block h-full origin-left rounded-md transition-transform duration-700', x.name === 'Rejected' ? 'bg-destructive/40' : x.name === 'Hired' ? 'bg-ink' : 'bg-clay/80 group-hover:bg-clay')}
+                      style={{ transform: `scaleX(${x.count / maxStage})` }} />
+                  </span>
+                  <span className="font-mono text-sm text-right">{x.count}</span>
                 </button>
               ))}
             </div>
-          )}
-      </section>
-
-      <ApplicationSheet app={selected} onClose={() => setSelected(null)} />
+          </div>
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">Talent by category</p>
+            <div className="mt-4 flex items-end gap-3 h-36">
+              {s.data.categories.map((c) => (
+                <div key={c.name} className="flex flex-1 flex-col items-center gap-2 h-full justify-end" aria-label={`${c.name}: ${c.count} profiles`}>
+                  <span className="font-mono text-xs">{c.count}</span>
+                  <span className="w-full rounded-t-md bg-saffron/80 origin-bottom transition-transform duration-700" style={{ height: '100%', transform: `scaleY(${Math.max(0.04, c.count / maxCat)})` }} />
+                  <span className="text-[11px] text-muted-foreground truncate max-w-full">{c.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function ApplicationSheet({ app, onClose }: { app: Application | null; onClose: () => void }) {
+export default function Workspace() {
+  const { role } = useAccount();
+  const { user } = useUser();
+  const [stage, setStage] = useState('All');
+  if (!role) return null;
+  const first = user?.firstName;
   return (
-    <Sheet open={!!app} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full sm:max-w-md overflow-y-auto">
-        {app && <ApplicationEditor key={app.id} app={app} onClose={onClose} />}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-function ApplicationEditor({ app, onClose }: { app: Application; onClose: () => void }) {
-  const [v, setV] = useState<ApplicationUpdate>({ stage: app.stage, notes: app.notes });
-  const [confirm, setConfirm] = useState(false);
-  const update = useUpdateApplication();
-  const del = useDeleteApplication();
-  const invalidate = useInvalidateAll();
-  const { toast } = useToast();
-  const dirty = v.stage !== app.stage || v.notes !== app.notes;
-
-  const save = async () => {
-    try {
-      await update.mutateAsync({ id: app.id, data: v });
-      await invalidate();
-      toast({ title: 'Application updated', description: `${app.talentName} is now at ${v.stage}.` });
-      onClose();
-    } catch (e) { toast({ title: 'Could not update', description: errMsg(e), variant: 'destructive' }); }
-  };
-
-  return (
-    <>
-      <SheetHeader>
-        <SheetTitle className="font-display text-3xl font-light text-left">{app.talentName}</SheetTitle>
-        <SheetDescription className="text-left">{app.talentRole} — applying for <strong>{app.jobTitle}</strong> at {app.company}</SheetDescription>
-      </SheetHeader>
-      <div className="mt-6 space-y-6">
-        <div className="flex gap-3 text-sm">
-          <Link href={`/talent/${app.talentId}`} className="text-clay underline">View profile</Link>
-          <Link href={`/jobs/${app.jobId}`} className="text-clay underline">View opening</Link>
+    <div className="mx-auto max-w-6xl px-5 py-12 md:py-16 space-y-14">
+      <header className="rise flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-clay flex items-center gap-2">{role === 'employer' ? <Briefcase className="h-3.5 w-3.5" /> : <UserRound className="h-3.5 w-3.5" />} {ROLE_LABEL[role]} workspace</p>
+          <h1 className="mt-2 text-4xl md:text-6xl font-light tracking-tight leading-[1.02]" data-testid="text-workspace-greeting">
+            {first ? <>Welcome back, <em className="text-clay">{first}.</em></> : <>Your <em className="text-clay">workspace.</em></>}
+          </h1>
+          <p className="mt-3 max-w-xl text-foreground/70">
+            {role === 'candidate' && 'Your profiles and applications. Only you, the employers you apply to, and Jusoor recruiters can see them.'}
+            {role === 'employer' && 'Your openings and the people who applied to them. Internal notes stay with your team.'}
+            {role === 'recruiter' && 'Manage your talent profiles, openings, and the applicants to your openings.'}
+            {role === 'admin' && 'Manage platform records, invitations, and member access.'}
+          </p>
         </div>
-        {app.canManage ? <Field label="Stage">
-          <div className="grid grid-cols-3 gap-2">
-            {STAGES.map((st) => (
-              <button key={st} type="button" data-testid={`stage-${st}`} onClick={() => setV({ ...v, stage: st })}
-                className={cn('rounded-xl border px-2 py-2 text-xs transition', v.stage === st ? cn(STAGE_TONE[st], 'border-transparent ring-2 ring-clay/40') : 'hover:bg-muted')}>{st}</button>
-            ))}
-          </div>
-        </Field> : <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Application stage</p><p className={cn('mt-2 inline-block rounded-full px-3 py-1 text-sm', STAGE_TONE[app.stage])}>{app.stage}</p></div>}
-        {app.canManage && <Field label="Notes" hint={`${v.notes.length}/3000`}>
-          <textarea data-testid="input-app-notes" rows={7} maxLength={3000} className={fieldCls} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Interview feedback, next steps…" />
-        </Field>}
-        <p className="text-xs text-muted-foreground">Submitted {ago(app.createdAt)}. Employer notes remain private to the opening owner.</p>
-        <div className="flex gap-2">
-          {app.canManage && <button data-testid="button-save-application" disabled={!dirty || update.isPending} onClick={save} className="flex-1 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition disabled:opacity-50">{update.isPending ? 'Saving…' : 'Save changes'}</button>}
-          <button data-testid="button-delete-application" onClick={() => setConfirm(true)} className="rounded-full border border-destructive/30 px-4 text-destructive hover:bg-destructive/10" aria-label="Delete application"><Trash2 className="h-4 w-4" /></button>
-        </div>
-      </div>
-      <ConfirmDelete open={confirm} onOpenChange={setConfirm} title="Delete this application?"
-        description={<p>{app.talentName}'s application for {app.jobTitle} will be removed. The profile and the opening stay. This cannot be undone.</p>}
-        onConfirm={async () => {
-          try {
-            await del.mutateAsync({ id: app.id });
-            await invalidate();
-            toast({ title: 'Application deleted' });
-            onClose();
-          } catch (e) { toast({ title: 'Could not delete', description: errMsg(e), variant: 'destructive' }); throw e; }
-        }} />
-    </>
+      </header>
+
+      {(role === 'recruiter' || role === 'admin') && <AgencyStats stage={stage} setStage={setStage} />}
+      {(role === 'candidate' || role === 'recruiter' || role === 'admin') && <ProfilesPanel role={role} />}
+      {(role === 'employer' || role === 'recruiter' || role === 'admin') && <JobsPanel role={role} />}
+      <ApplicationsPanel role={role} stage={stage} setStage={setStage} />
+      <DemoNotice />
+    </div>
   );
 }
