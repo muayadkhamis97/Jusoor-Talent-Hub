@@ -8,9 +8,11 @@
 import type { AdminAccount } from './adminAccount';
 import type { AdminInvite } from './adminInvite';
 import type { AdminOverviewCounts } from './adminOverviewCounts';
+import type { AdminRoleChange } from './adminRoleChange';
 
 export interface AdminOverview {
   accounts: AdminAccount[];
   invites: AdminInvite[];
+  roleChanges: AdminRoleChange[];
   counts: AdminOverviewCounts;
 }

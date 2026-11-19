@@ -4,7 +4,7 @@ import { migrateAccounts } from "../lib/migrate-accounts";
 
 try {
   await migrateAccounts();
-  logger.info("Secure account migration applied; legacy demo records remain unowned.");
+  logger.info("Account and role-audit migrations applied; legacy demo records remain unowned.");
 } catch (err) {
   logger.error({ err }, "Secure account migration failed");
   process.exitCode = 1;

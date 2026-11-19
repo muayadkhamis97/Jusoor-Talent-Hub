@@ -8,6 +8,17 @@ export type IdentityResolver = (req: Request) => string | null;
 export const clerkIdentity: IdentityResolver = (req) => getAuth(req).userId;
 export const actorOf = (res: import("express").Response): Actor | null => res.locals.actor ?? null;
 
+export function isConfiguredOwner(userId: string): boolean {
+  const ownerId = process.env.JUSOOR_OWNER_USER_ID?.trim();
+  return !!ownerId && ownerId === userId;
+}
+
+function effectiveRole(userId: string, role: string | undefined): Role | null {
+  if (isConfiguredOwner(userId)) return "admin";
+  if (role === "admin") return null;
+  return role === "talent" ? "candidate" : ["candidate", "employer", "recruiter"].includes(role ?? "") ? role as Role : null;
+}
+
 export function loadActor(identity: IdentityResolver): RequestHandler {
   return async (req, res, next) => {
     res.setHeader("Cache-Control", "private, no-store");
@@ -18,8 +29,7 @@ export function loadActor(identity: IdentityResolver): RequestHandler {
       if (result.rows[0]?.is_active === false) {
         res.status(403).json({ error: "This account's access has been disabled." }); return;
       }
-      const role = result.rows[0]?.role;
-      res.locals.actor = { userId, role: role === "talent" ? "candidate" : ["employer","recruiter","admin"].includes(role) ? role : null };
+      res.locals.actor = { userId, role: effectiveRole(userId, result.rows[0]?.role) };
     }
     next();
   };

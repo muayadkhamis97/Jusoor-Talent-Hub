@@ -64,6 +64,7 @@ export const AdminAccountUpdateRole = {
 export interface AdminAccountUpdate {
   isActive: boolean;
   role?: AdminAccountUpdateRole;
+  confirmRoleChange?: boolean;
 }
 
 export type AdminOverviewCounts = {
@@ -72,9 +73,37 @@ export type AdminOverviewCounts = {
   applications: number;
 };
 
+export type AdminRoleChangeFromRole = typeof AdminRoleChangeFromRole[keyof typeof AdminRoleChangeFromRole];
+
+
+export const AdminRoleChangeFromRole = {
+  admin: 'admin',
+  recruiter: 'recruiter',
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export type AdminRoleChangeToRole = typeof AdminRoleChangeToRole[keyof typeof AdminRoleChangeToRole];
+
+
+export const AdminRoleChangeToRole = {
+  recruiter: 'recruiter',
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface AdminRoleChange {
+  actorUserId: string;
+  targetUserId: string;
+  fromRole: AdminRoleChangeFromRole;
+  toRole: AdminRoleChangeToRole;
+  changedAt: string;
+}
+
 export interface AdminOverview {
   accounts: AdminAccount[];
   invites: AdminInvite[];
+  roleChanges: AdminRoleChange[];
   counts: AdminOverviewCounts;
 }
 

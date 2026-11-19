@@ -12,7 +12,7 @@ import {
 } from "@workspace/api-zod";
 import {
   actorOf, applicationScope, clerkIdentity, jobScope, loadActor, requireAccount,
-  requireRoles, talentScope, type Actor, type IdentityResolver,
+  isConfiguredOwner, requireRoles, talentScope, type Actor, type IdentityResolver,
 } from "../lib/jusoor-access";
 import { resolveAccount, verifiedPrimaryEmail, type VerifiedEmail } from "../lib/account-enrollment";
 import adminRouter from "./jusoor-admin";
@@ -64,7 +64,10 @@ export function createJusoorRouter(identity: IdentityResolver = clerkIdentity, v
     const email = await verifiedEmail(actor.userId);
     if (!email) { res.status(403).json({ error: "Verify your primary email to continue." }); return; }
     const resolved = await resolveAccount(actor.userId,email);
-    if (resolved) actor.role = resolved.account.role === "talent" ? "candidate" : resolved.account.role;
+    if (resolved) actor.role = isConfiguredOwner(actor.userId)
+      ? "admin"
+      : resolved.account.role === "admin" ? null
+        : resolved.account.role === "talent" ? "candidate" : resolved.account.role;
     res.json(GetAccountResponse.parse(actor));
   });
   router.post("/account", async (req, res) => {

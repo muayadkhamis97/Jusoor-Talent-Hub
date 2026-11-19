@@ -14,9 +14,12 @@ import { errMsg } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/lib/language';
 
+import { useAccount } from '@/lib/account';
+
 type Confirmation =
   | { kind: 'invite'; id: number; email: string }
-  | { kind: 'account'; userId: string; email: string };
+  | { kind: 'account'; userId: string; email: string }
+  | { kind: 'role'; userId: string; email: string; from: string; to: MemberRole; isActive: boolean };
 type MemberRole = 'recruiter' | 'talent' | 'employer';
 
 const roleLabel: Record<string, string> = {
@@ -30,6 +33,7 @@ export default function AdminPage() {
   const { t, language } = useLanguage();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { userId } = useAccount();
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), refetchInterval: 30_000 } });
   const createInvite = useCreateAdminInvite();
   const deleteInvite = useDeleteAdminInvite();
@@ -59,6 +63,16 @@ export default function AdminPage() {
       if (confirmation.kind === 'invite') {
         await deleteInvite.mutateAsync({ id: confirmation.id });
         toast({ title: t('Invitation cancelled'), description: `${confirmation.email} ${t('can no longer use that invitation link.')}` });
+      } else if (confirmation.kind === 'role') {
+        await updateAccount.mutateAsync({
+          userId: confirmation.userId,
+          data: { isActive: confirmation.isActive, role: confirmation.to, confirmRoleChange: true },
+        });
+        setRoleDrafts((drafts) => { const next = { ...drafts }; delete next[confirmation.userId]; return next; });
+        toast({
+          title: t('Account type updated'),
+          description: `${confirmation.email} · ${t(roleLabel[confirmation.from])} → ${t(roleLabel[confirmation.to])}`,
+        });
       } else {
         await updateAccount.mutateAsync({ userId: confirmation.userId, data: { isActive: false } });
         toast({ title: t('Account access disabled'), description: `${confirmation.email} ${t('can no longer use Jusoor.')}` });
@@ -81,16 +95,10 @@ export default function AdminPage() {
   };
 
   const saveRole = async (userId: string, accountEmail: string, isActive: boolean) => {
-    const role = roleDrafts[userId];
-    if (!role) return;
-    try {
-      await updateAccount.mutateAsync({ userId, data: { isActive, role } });
-      setRoleDrafts((drafts) => { const next = { ...drafts }; delete next[userId]; return next; });
-      toast({ title: t('Account type updated'), description: `${accountEmail} · ${t(roleLabel[role])}` });
-      await refresh();
-    } catch (error) {
-      toast({ title: t('Could not change account type'), description: t(errMsg(error)), variant: 'destructive' });
-    }
+    const to = roleDrafts[userId];
+    const account = overview.data?.accounts.find((entry) => entry.userId === userId);
+    if (!to || !account) return;
+    setConfirmation({ kind: 'role', userId, email: accountEmail, from: account.role, to, isActive });
   };
 
   return (
@@ -102,7 +110,7 @@ export default function AdminPage() {
       </PageHead>
 
       <div className="rounded-2xl border border-clay/20 bg-clay/5 px-5 py-4 text-sm text-muted-foreground">
-        {t('Recruiters can add talent and openings, and manage only the records they create. Invite new members or change a non-admin account’s type here.')}
+        {t('Recruiters can add talent and openings, and manage only the records they create. Invite members or grant and revoke recruiter access here. Role changes require confirmation and are recorded below.')}
       </div>
 
       {overview.isLoading && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((n) => <div key={n} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div>}
@@ -176,10 +184,11 @@ export default function AdminPage() {
                 <span className={`rounded-full px-2.5 py-1 text-xs ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-destructive/10 text-destructive'}`}>
                   {t(account.isActive ? 'Active' : 'Access disabled')}
                 </span>
-                {account.role !== 'admin' && <>
-                  <select aria-label={`${t('Account type for')} ${account.email}`} value={roleDrafts[account.userId] ?? account.role as MemberRole}
+                {account.userId !== userId && <>
+                  <select aria-label={`${t('Account type for')} ${account.email}`} value={roleDrafts[account.userId] ?? (account.role === 'admin' ? '' : account.role as MemberRole)}
                     onChange={(event) => setRoleDrafts((drafts) => ({ ...drafts, [account.userId]: event.target.value as MemberRole }))}
                     className="rounded-full border bg-background px-3 py-1.5 text-xs">
+                    {account.role === 'admin' && <option value="" disabled>{t('Choose access')}</option>}
                     <option value="recruiter">{t('Recruiter')}</option><option value="talent">{t('Talent')}</option><option value="employer">{t('Employer')}</option>
                   </select>
                   {roleDrafts[account.userId] && roleDrafts[account.userId] !== account.role && <button type="button" disabled={updateAccount.isPending}
@@ -195,17 +204,43 @@ export default function AdminPage() {
             </div>)}
           </div>}
         </section>
+
+        <section className="rounded-2xl border bg-card">
+          <div className="border-b p-6">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
+            <h2 className="mt-2 font-display text-2xl">{t('Recent role changes')}</h2>
+          </div>
+          {overview.data.roleChanges.length === 0
+            ? <p className="p-6 text-sm text-muted-foreground">{t('No account role changes have been recorded.')}</p>
+            : <div className="divide-y">
+              {overview.data.roleChanges.map((change, index) => {
+                const target = overview.data.accounts.find((account) => account.userId === change.targetUserId);
+                const actor = overview.data.accounts.find((account) => account.userId === change.actorUserId);
+                return <div key={`${change.changedAt}-${change.targetUserId}-${index}`} className="flex flex-col gap-1 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm">
+                    <span className="font-medium">{target?.email || t('Account no longer listed')}</span>
+                    <span className="text-muted-foreground"> · {t(roleLabel[change.fromRole])} → {t(roleLabel[change.toRole])}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('By')} {actor?.email || t('configured owner')} · {new Date(change.changedAt).toLocaleString(language === 'ar' ? 'ar' : 'en')}
+                  </p>
+                </div>;
+              })}
+            </div>}
+        </section>
       </>}
 
       <TalentDialog open={profileOpen} onOpenChange={setProfileOpen} onSaved={() => void refresh()} />
       <ConfirmDelete
         open={!!confirmation}
         onOpenChange={(open) => { if (!open) setConfirmation(null); }}
-        title={t(confirmation?.kind === 'invite' ? 'Cancel this invitation?' : 'Disable this account?')}
+        title={t(confirmation?.kind === 'invite' ? 'Cancel this invitation?' : confirmation?.kind === 'role' ? 'Confirm this account role change?' : 'Disable this account?')}
         description={confirmation?.kind === 'invite'
           ? <p>{t('The invitation link for')} <strong>{confirmation.email}</strong> {t('will stop working. You can send a new one later.')}</p>
-          : <p><strong>{confirmation?.kind === 'account' ? confirmation.email : ''}</strong> {t('will lose access. Their records will stay in Jusoor.')}</p>}
-        confirmLabel={t(confirmation?.kind === 'invite' ? 'Cancel invitation' : 'Disable access')}
+          : confirmation?.kind === 'role'
+            ? <p><strong>{confirmation.email}</strong> {t('will change from')} <strong>{t(roleLabel[confirmation.from])}</strong> {t('to')} <strong>{t(roleLabel[confirmation.to])}</strong>. {t('This change will be recorded in the owner audit trail.')}</p>
+            : <p><strong>{confirmation?.kind === 'account' ? confirmation.email : ''}</strong> {t('will lose access. Their records will stay in Jusoor.')}</p>}
+        confirmLabel={t(confirmation?.kind === 'invite' ? 'Cancel invitation' : confirmation?.kind === 'role' ? 'Confirm role change' : 'Disable access')}
         onConfirm={confirmAction}
       />
     </div>

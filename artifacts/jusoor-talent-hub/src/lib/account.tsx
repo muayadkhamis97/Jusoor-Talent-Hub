@@ -19,6 +19,7 @@ export function useAccount() {
   return {
     authLoaded: !!isLoaded,
     signedIn,
+    userId: signedIn ? q.data?.userId ?? null : null,
     loading: !isLoaded || (signedIn && q.isLoading),
     error: signedIn ? q.error : null,
     refetch: q.refetch,

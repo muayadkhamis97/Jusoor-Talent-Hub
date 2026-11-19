@@ -22,6 +22,13 @@ export const GetAdminOverviewResponse = zod.object({
   "role": zod.enum(['recruiter', 'talent']),
   "createdAt": zod.string()
 })),
+  "roleChanges": zod.array(zod.object({
+  "actorUserId": zod.string(),
+  "targetUserId": zod.string(),
+  "fromRole": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "toRole": zod.enum(['recruiter', 'talent', 'employer']),
+  "changedAt": zod.string()
+})),
   "counts": zod.object({
   "talents": zod.number().int(),
   "jobs": zod.number().int(),
@@ -60,7 +67,8 @@ export const UpdateAdminAccountParams = zod.object({
 
 export const UpdateAdminAccountBody = zod.object({
   "isActive": zod.boolean(),
-  "role": zod.enum(['recruiter', 'talent', 'employer']).optional()
+  "role": zod.enum(['recruiter', 'talent', 'employer']).optional(),
+  "confirmRoleChange": zod.boolean().optional()
 })
 
 export const UpdateAdminAccountResponse = zod.object({

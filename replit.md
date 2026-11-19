@@ -27,7 +27,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 ## Architecture decisions
 
 - Clerk authenticates identities; PostgreSQL owns app roles and active-access decisions. Client metadata never grants permissions.
-- The initial platform admin can be bootstrapped only from `JUSOOR_INITIAL_ADMIN_EMAIL` after that primary email is verified.
+- The sole platform owner is explicitly identified by the API server's `JUSOOR_OWNER_USER_ID` Clerk user ID. Without that exact configured identity, no account is a platform owner; signup order and email never grant owner access.
 - Admin-issued recruiter/talent invitations are redeemed only against a verified primary email. Ordinary signup cannot select admin or recruiter.
 
 ## Product
@@ -61,7 +61,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 ### First recruiter
 
 There is no automatic first-user privilege grant and no shared recruiter password.
-The platform admin can invite recruiters through the admin page. The following explicit operator command is also available:
+The configured platform owner can invite recruiters through the admin page and grant or revoke recruiter access for existing accounts. For recovery only, the following explicit operator command is also available:
 1. Have the intended recruiter sign up and verify their email in the target Clerk environment.
 2. A trusted operator runs `pnpm --filter @workspace/api-server run grant:recruiter <verified-email>` in that same environment.
 3. Refresh the account to load its new role. This command only grants an explicitly selected, already verified user; it does not create accounts.

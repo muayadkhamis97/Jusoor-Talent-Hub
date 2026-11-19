@@ -42,6 +42,10 @@ test("fresh database schema initializes repeatedly with defaults, constraints an
   await isolatedSchema(async (_schema, client) => {
     await migrateAccounts(undefined, client);
     await migrateAccounts(undefined, client);
+    await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
+      VALUES ('owner-fixture','member-fixture','talent','recruiter')`);
+    await migrateAccounts(undefined, client);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_role_audit")).rows[0].n,1);
     const { t,j,a } = await insertLegacyRows(client);
     assert(t.created_at instanceof Date);
     assert(j.created_at instanceof Date);

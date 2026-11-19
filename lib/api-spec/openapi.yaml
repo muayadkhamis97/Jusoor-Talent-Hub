@@ -303,12 +303,14 @@ components:
       properties:
         isActive: { type: boolean }
         role: { type: string, enum: [recruiter, talent, employer] }
+        confirmRoleChange: { type: boolean }
     AdminOverview:
       type: object
-      required: [accounts, invites, counts]
+      required: [accounts, invites, roleChanges, counts]
       properties:
         accounts: { type: array, items: { $ref: "#/components/schemas/AdminAccount" } }
         invites: { type: array, items: { $ref: "#/components/schemas/AdminInvite" } }
+        roleChanges: { type: array, items: { $ref: "#/components/schemas/AdminRoleChange" } }
         counts:
           type: object
           required: [talents, jobs, applications]
@@ -316,6 +318,15 @@ components:
             talents: { type: integer }
             jobs: { type: integer }
             applications: { type: integer }
+    AdminRoleChange:
+      type: object
+      required: [actorUserId, targetUserId, fromRole, toRole, changedAt]
+      properties:
+        actorUserId: { type: string }
+        targetUserId: { type: string }
+        fromRole: { type: string, enum: [admin, recruiter, talent, employer] }
+        toRole: { type: string, enum: [recruiter, talent, employer] }
+        changedAt: { type: string }
     LegacyAccountInput:
       type: object
       required: [role]

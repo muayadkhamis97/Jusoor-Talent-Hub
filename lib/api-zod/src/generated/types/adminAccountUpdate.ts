@@ -10,4 +10,5 @@ import type { AdminAccountUpdateRole } from './adminAccountUpdateRole';
 export interface AdminAccountUpdate {
   isActive: boolean;
   role?: AdminAccountUpdateRole;
+  confirmRoleChange?: boolean;
 }

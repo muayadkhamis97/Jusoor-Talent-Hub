@@ -9,7 +9,8 @@ import { createJusoorRouter } from "../src/routes/jusoor";
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
 const prefix = `authorization-${randomUUID()}`;
-const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new` };
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target` };
+const originalOwnerId = process.env.JUSOOR_OWNER_USER_ID;
 let server: Server;
 let base: string;
 let t1: number, t2: number, legacyTalent: number;
@@ -28,7 +29,8 @@ async function api(path: string, who?: string, method = "GET", data?: unknown) {
   return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
 }
 before(async () => {
-  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"admin"],[ids.scopedRecruiter,"recruiter"]]) {
+  process.env.JUSOOR_OWNER_USER_ID = ids.recruiter;
+  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"]]) {
     await pool.query("INSERT INTO jusoor_users(clerk_user_id,role) VALUES ($1,$2)", [user,role]);
   }
   const app = express();
@@ -64,12 +66,15 @@ after(async () => {
   await pool.query("DELETE FROM jusoor_jobs WHERE id=ANY($1::int[])", [createdJobs]);
   await pool.query("DELETE FROM jusoor_users WHERE clerk_user_id=ANY($1::text[])", [Object.values(ids)]);
   await pool.query("DELETE FROM jusoor_accounts WHERE user_id=ANY($1::text[])", [Object.values(ids)]);
+  await pool.query("DELETE FROM jusoor_role_audit WHERE actor_user_id=ANY($1::text[]) OR target_user_id=ANY($1::text[])", [Object.values(ids)]);
   const messages = [
     ...createdTalents.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_talents: record ${id} ${action}`)),
     ...createdJobs.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_jobs: record ${id} ${action}`)),
     ...[a1,a2].flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_applications: record ${id} ${action}`)),
   ];
   await pool.query("DELETE FROM jusoor_activity WHERE message=ANY($1::text[])", [messages]);
+  if (originalOwnerId === undefined) delete process.env.JUSOOR_OWNER_USER_ID;
+  else process.env.JUSOOR_OWNER_USER_ID = originalOwnerId;
   await pool.end();
 });
 
@@ -94,6 +99,8 @@ test("one-time account enrollment rejects privilege escalation and role changes"
   assert.equal((await api("/account",ids.fresh,"POST",{role:"candidate",userId:ids.recruiter})).status, 200);
   assert.equal((await api("/account",ids.fresh,"POST",{role:"employer"})).status, 409);
   assert.equal((await api("/account",ids.fresh)).body.role, "candidate");
+  assert.equal((await api("/account",ids.recruiter)).body.role, "admin");
+  assert.equal((await api("/account",ids.legacyAdmin)).body.role, null);
 });
 test("candidate reads are owned, non-cacheable and exclude legacy demo profiles", async () => {
   const result = await api("/talents",ids.c1);
@@ -151,6 +158,7 @@ test("agency admin actions and data remain forbidden to candidate/employer accou
   for (const who of [ids.c1, ids.e1]) for (const path of ["/summary","/activity"]) assert.equal((await api(path,who)).status, 403);
   assert.equal((await api("/summary",ids.recruiter)).status, 200);
   assert.equal((await api("/activity",ids.recruiter)).status, 200);
+  assert.equal((await api("/admin/overview",ids.legacyAdmin)).status, 403);
   assert((await api("/talents",ids.recruiter)).body.some((t: {id:number}) => t.id === legacyTalent));
   assert.equal((await api(`/talents/${legacyTalent}`,ids.recruiter,"PATCH",talent)).status, 200);
   assert.equal((await api(`/jobs/${j2}`,ids.recruiter,"PATCH",job)).status, 200);
@@ -198,10 +206,30 @@ test("verified invitations survive enrollment and disabling or demoting an accou
   assert.equal((await api(`/admin/accounts/${ids.invited}`,ids.recruiter,"PATCH",{isActive:false})).status,200);
   for (const path of ["/account","/me","/talents","/applications","/admin/overview"]) assert.equal((await api(path,ids.invited)).status,403);
   assert.equal((await api("/jobs",ids.invited,"POST",job)).status,403);
-  assert.equal((await api(`/admin/accounts/${ids.invited}`,ids.recruiter,"PATCH",{isActive:true,role:"employer"})).status,200);
+  assert.equal((await api(`/admin/accounts/${ids.invited}`,ids.recruiter,"PATCH",{isActive:true,role:"employer",confirmRoleChange:true})).status,200);
   assert.equal((await api("/account",ids.invited)).body.role,"employer");
   assert.equal((await api("/talents",ids.invited,"POST",talent)).status,403);
   assert.equal((await pool.query("SELECT role FROM jusoor_accounts WHERE user_id=$1",[ids.invited])).rows[0].role,"employer");
+});
+test("only the configured owner can grant or revoke recruiter access with confirmation and audit", async () => {
+  assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.scopedRecruiter,"PATCH",{isActive:true,role:"recruiter",confirmRoleChange:true})).status,403);
+  assert.equal((await api(`/admin/accounts/${ids.scopedRecruiter}`,ids.scopedRecruiter,"PATCH",{isActive:true,role:"talent",confirmRoleChange:true})).status,403);
+  assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.c1,"PATCH",{isActive:true,role:"recruiter",confirmRoleChange:true})).status,403);
+  assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.recruiter,"PATCH",{isActive:true,role:"recruiter"})).status,400);
+  assert.equal((await api(`/admin/accounts/${ids.recruiter}`,ids.recruiter,"PATCH",{isActive:true,role:"recruiter",confirmRoleChange:true})).status,400);
+  const granted = await api(`/admin/accounts/${ids.accessTarget}`,ids.recruiter,"PATCH",{isActive:true,role:"recruiter",confirmRoleChange:true});
+  assert.equal(granted.status,200);
+  assert.equal(granted.body.role,"recruiter");
+  assert.equal((await api("/summary",ids.accessTarget)).status,200);
+  const audited = await pool.query(`SELECT actor_user_id,target_user_id,from_role,to_role
+    FROM jusoor_role_audit WHERE actor_user_id=$1 AND target_user_id=$2 ORDER BY id DESC LIMIT 1`,
+  [ids.recruiter,ids.accessTarget]);
+  assert.deepEqual(audited.rows[0],{actor_user_id:ids.recruiter,target_user_id:ids.accessTarget,from_role:"talent",to_role:"recruiter"});
+  const revoked = await api(`/admin/accounts/${ids.accessTarget}`,ids.recruiter,"PATCH",{isActive:true,role:"talent",confirmRoleChange:true});
+  assert.equal(revoked.status,200);
+  assert.equal((await api("/account",ids.accessTarget)).body.role,"candidate");
+  assert.equal((await api("/summary",ids.accessTarget)).status,403);
+  assert.equal((await api("/admin/overview",ids.recruiter)).body.roleChanges.some((change: {targetUserId:string}) => change.targetUserId === ids.accessTarget),true);
 });
 test("candidates can withdraw owned applications and owners can delete their own records", async () => {
   assert.equal((await api(`/applications/${a1}`,ids.c1,"DELETE")).status, 204);
