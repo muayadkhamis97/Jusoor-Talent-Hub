@@ -9,6 +9,7 @@ const NAV = [
   { href: '/', label: 'Agency' },
   { href: '/talent', label: 'Talent' },
   { href: '/jobs', label: 'Openings' },
+  { href: '/career-development-program', label: 'Program' },
   { href: '/workspace', label: 'Workspace' },
 ];
 

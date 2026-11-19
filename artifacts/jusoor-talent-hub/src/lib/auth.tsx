@@ -13,6 +13,7 @@ import TalentPage from '@/pages/talent';
 import TalentDetail from '@/pages/talent-detail';
 import JobsPage from '@/pages/jobs';
 import JobDetail from '@/pages/job-detail';
+import CareerProgramPage from '@/pages/career-program';
 import Workspace from '@/pages/workspace';
 import AdminPage from '@/pages/admin';
 import NotFound from '@/pages/not-found';
@@ -215,6 +216,7 @@ function PrivateAdmin() { return <Protected><AdminOnly /></Protected>; }
 function PublicHome() { return <Shell><Home /></Shell>; }
 function PublicJobs() { return <Shell><JobsPage /></Shell>; }
 function PublicJobDetail() { return <Shell><JobDetail /></Shell>; }
+function PublicCareerProgram() { return <Shell><CareerProgramPage /></Shell>; }
 function SignInRoute() { return <SignInPage />; }
 function SignUpRoute() { return <SignUpPage />; }
 
@@ -227,6 +229,7 @@ function Routes() {
     <Route path="/talent/:id" component={PrivateTalentDetail} />
     <Route path="/jobs" component={PublicJobs} />
     <Route path="/jobs/:id" component={PublicJobDetail} />
+    <Route path="/career-development-program" component={PublicCareerProgram} />
     <Route path="/workspace" component={PrivateWorkspace} />
     <Route path="/admin" component={PrivateAdmin} />
     <Route path="/" component={PublicHome} />

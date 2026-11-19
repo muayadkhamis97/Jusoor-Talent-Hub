@@ -34,6 +34,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 ## Product
 
 - Public agency website, talent directory, jobs, and a recruitment workspace.
+- A public Career Development Program page links to Jusoor’s program projects, published outcome figures, and participant stories.
 - Clerk sign-in with talent and employer self-registration plus admin-issued recruiter/talent invitations.
 - Public visitors can browse openings. Signed-in employers can browse talent profiles and manage their own openings and applications.
 - Recruiters can create and manage their own talent profiles, openings, and related work. Admins can manage platform records, invitations, and member access.

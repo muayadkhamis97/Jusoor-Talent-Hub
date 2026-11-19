@@ -116,6 +116,43 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Career Development Program */}
+      <section className="border-b bg-card">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 md:grid-cols-12 md:items-center md:py-24">
+          <div className="md:col-span-6">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-clay">Career Development Program</p>
+            <h2 className="mt-3 max-w-xl text-4xl font-light leading-tight md:text-5xl">
+              Turning ambitions into <em className="text-clay">achievements.</em>
+            </h2>
+            <p className="mt-5 max-w-xl leading-relaxed text-muted-foreground">
+              Jusoor connects Syrian youth with quality work opportunities and develops new pathways to employment, while building the skills to launch and advance careers.
+            </p>
+            <Link href="/career-development-program" className="mt-7 inline-flex items-center gap-2 rounded-full bg-clay px-5 py-3 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5">
+              Explore the program <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </div>
+          <div className="md:col-span-6">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-2xl border bg-background p-4 sm:p-5">
+                <p className="font-display text-3xl font-light sm:text-4xl">28</p>
+                <p className="mt-2 text-xs leading-snug text-muted-foreground sm:text-sm">employment opportunities secured</p>
+              </div>
+              <div className="rounded-2xl border bg-background p-4 sm:p-5">
+                <p className="font-display text-3xl font-light sm:text-4xl">185</p>
+                <p className="mt-2 text-xs leading-snug text-muted-foreground sm:text-sm">community members</p>
+              </div>
+              <div className="rounded-2xl border bg-background p-4 sm:p-5">
+                <p className="font-display text-3xl font-light sm:text-4xl">57%</p>
+                <p className="mt-2 text-xs leading-snug text-muted-foreground sm:text-sm">women’s participation</p>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Outcomes as reported on <a href="https://www.jusoor.ngo/career-development-program" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">Jusoor’s program page</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Open roles */}
       <section className="mx-auto max-w-7xl px-5 py-24">
         <div className="flex items-end justify-between gap-4">
