@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Jusoor Talent Hub"
+description = "A talent agency and recruitment hub connecting employers with professionals, with a talent directory, job opportunities, and application tracking."
+version = "1.0.0"
+id = "artifacts/jusoor-talent-hub"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25214
+
+[services.development]
+run = "pnpm --filter @workspace/jusoor-talent-hub run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/jusoor-talent-hub", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/jusoor-talent-hub/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25214"
+BASE_PATH = "/"

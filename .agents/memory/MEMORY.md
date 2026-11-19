@@ -1,0 +1,1 @@
+- [Product scope](product-scope.md) — Jusoor combines an agency website, employer–talent discovery, and recruitment/application management.

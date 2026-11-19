@@ -11,6 +11,150 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /talents:
+    get:
+      operationId: listTalents
+      responses:
+        "200":
+          description: Talent directory
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Talent" } }
+    post:
+      operationId: createTalent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentInput" }
+      responses:
+        "201":
+          description: Talent created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Talent" }
+  /talents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      operationId: updateTalent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentInput" }
+      responses:
+        "200":
+          description: Talent updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Talent" }
+    delete:
+      operationId: deleteTalent
+      responses:
+        "204": { description: Deleted }
+  /jobs:
+    get:
+      operationId: listJobs
+      responses:
+        "200":
+          description: Jobs
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Job" } }
+    post:
+      operationId: createJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobInput" }
+      responses:
+        "201":
+          description: Job created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+  /jobs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      operationId: updateJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobInput" }
+      responses:
+        "200":
+          description: Job updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+    delete:
+      operationId: deleteJob
+      responses:
+        "204": { description: Deleted }
+  /applications:
+    get:
+      operationId: listApplications
+      responses:
+        "200":
+          description: Applications with talent and job names
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Application" } }
+    post:
+      operationId: createApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationInput" }
+      responses:
+        "201":
+          description: Application created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+  /applications/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    patch:
+      operationId: updateApplication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+    delete:
+      operationId: deleteApplication
+      responses:
+        "204": { description: Deleted }
+  /summary:
+    get:
+      operationId: getSummary
+      responses:
+        "200":
+          description: Live workspace summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+  /activity:
+    get:
+      operationId: listActivity
+      responses:
+        "200":
+          description: Recent recruitment activity
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Activity" } }
   /healthz:
     get:
       operationId: healthCheck
@@ -26,6 +170,97 @@ paths:
                 $ref: "#/components/schemas/HealthStatus"
 components:
   schemas:
+    TalentInput:
+      type: object
+      required: [name, role, location, category, skills, experience, bio, availability]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        role: { type: string, minLength: 1, maxLength: 120 }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
+        skills: { type: array, items: { type: string }, maxItems: 15 }
+        experience: { type: integer, minimum: 0, maximum: 60 }
+        bio: { type: string, maxLength: 3000 }
+        availability: { type: string, enum: [Available, "Open to offers", Unavailable] }
+    Talent:
+      allOf:
+        - { $ref: "#/components/schemas/TalentInput" }
+        - type: object
+          required: [id, createdAt]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+    JobInput:
+      type: object
+      required: [title, company, location, type, category, salary, description, status]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        company: { type: string, minLength: 1, maxLength: 150 }
+        location: { type: string, minLength: 1, maxLength: 120 }
+        type: { type: string, enum: [Full-time, Part-time, Contract] }
+        category: { type: string, enum: [Design, Engineering, Marketing, Product, Business] }
+        salary: { type: string, maxLength: 120 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        status: { type: string, enum: [Open, Closed] }
+    Job:
+      allOf:
+        - { $ref: "#/components/schemas/JobInput" }
+        - type: object
+          required: [id, createdAt, applicationCount]
+          properties:
+            id: { type: integer }
+            createdAt: { type: string }
+            applicationCount: { type: integer }
+    ApplicationInput:
+      type: object
+      required: [talentId, jobId, notes]
+      properties:
+        talentId: { type: integer }
+        jobId: { type: integer }
+        notes: { type: string, maxLength: 3000 }
+    ApplicationUpdate:
+      type: object
+      required: [stage, notes]
+      properties:
+        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
+        notes: { type: string, maxLength: 3000 }
+    Application:
+      type: object
+      required: [id, talentId, jobId, notes, stage, talentName, talentRole, jobTitle, company, createdAt]
+      properties:
+        id: { type: integer }
+        talentId: { type: integer }
+        jobId: { type: integer }
+        notes: { type: string }
+        stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
+        talentName: { type: string }
+        talentRole: { type: string }
+        jobTitle: { type: string }
+        company: { type: string }
+        createdAt: { type: string }
+    Summary:
+      type: object
+      required: [talents, openJobs, applications, hired, stages, categories]
+      properties:
+        talents: { type: integer }
+        openJobs: { type: integer }
+        applications: { type: integer }
+        hired: { type: integer }
+        stages: { type: array, items: { $ref: "#/components/schemas/Count" } }
+        categories: { type: array, items: { $ref: "#/components/schemas/Count" } }
+    Count:
+      type: object
+      required: [name, count]
+      properties:
+        name: { type: string }
+        count: { type: integer }
+    Activity:
+      type: object
+      required: [id, message, createdAt]
+      properties:
+        id: { type: integer }
+        message: { type: string }
+        createdAt: { type: string }
     HealthStatus:
       type: object
       properties:

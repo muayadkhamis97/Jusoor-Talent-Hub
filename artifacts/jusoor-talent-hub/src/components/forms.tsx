@@ -1,0 +1,274 @@
+import { type ReactNode, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import {
+  useCreateTalent, useUpdateTalent, useCreateJob, useUpdateJob, useCreateApplication, useListTalents, getListTalentsQueryKey,
+  type Talent, type Job, type TalentInput, type JobInput,
+} from '@workspace/api-client-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+import { AVAILABILITY, CATEGORIES, JOB_TYPES, errMsg, useInvalidateAll } from '@/lib/jusoor';
+import { DemoNotice, Monogram } from '@/components/bits';
+
+export const fieldCls = 'w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm outline-none transition focus:border-clay focus:ring-2 focus:ring-clay/20';
+
+export function Field({ label, error, children, hint }: { label: string; error?: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{label}</span>
+      {children}
+      {hint && !error && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
+      {error && <span className="mt-1 block text-xs text-destructive">{error}</span>}
+    </label>
+  );
+}
+
+function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <button data-testid="button-submit" type="submit" disabled={busy}
+      className="w-full sm:w-auto rounded-full bg-clay px-6 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md disabled:opacity-60 disabled:translate-y-0">
+      {busy ? 'Saving…' : children}
+    </button>
+  );
+}
+
+const emptyTalent: TalentInput = { name: '', role: '', location: '', category: 'Design', skills: [], experience: 0, bio: '', availability: 'Available' };
+
+export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; talent?: Talent; onSaved?: (t: Talent) => void }) {
+  const [v, setV] = useState<TalentInput>(emptyTalent);
+  const [exp, setExp] = useState('0');
+  const [skill, setSkill] = useState('');
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const create = useCreateTalent();
+  const update = useUpdateTalent();
+  const invalidate = useInvalidateAll();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (open) {
+      const base = talent ? { name: talent.name, role: talent.role, location: talent.location, category: talent.category, skills: [...talent.skills], experience: talent.experience, bio: talent.bio, availability: talent.availability } : emptyTalent;
+      setV(base); setExp(String(base.experience)); setSkill(''); setErrs({});
+    }
+  }, [open, talent]);
+
+  const addSkill = () => {
+    const s = skill.trim().replace(/,$/, '');
+    if (!s) return;
+    if (v.skills.length >= 15) return setErrs((e) => ({ ...e, skills: 'Up to 15 skills.' }));
+    if (!v.skills.some((x) => x.toLowerCase() === s.toLowerCase())) setV({ ...v, skills: [...v.skills, s] });
+    setSkill('');
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = Number(exp);
+    const er: Record<string, string> = {};
+    if (!v.name.trim()) er.name = 'Name is required.';
+    if (!v.role.trim()) er.role = 'Role is required.';
+    if (!v.location.trim()) er.location = 'Location is required.';
+    if (!Number.isFinite(n) || n < 0 || n > 60 || exp === '') er.experience = 'Between 0 and 60.';
+    setErrs(er);
+    if (Object.keys(er).length) return;
+    const data = { ...v, name: v.name.trim(), role: v.role.trim(), location: v.location.trim(), experience: Math.round(n) };
+    try {
+      const saved = talent ? await update.mutateAsync({ id: talent.id, data }) : await create.mutateAsync({ data });
+      await invalidate();
+      toast({ title: talent ? 'Profile updated' : 'Profile added', description: `${saved.name} is in the directory.` });
+      onOpenChange(false);
+      onSaved?.(saved);
+    } catch (err) {
+      toast({ title: 'Could not save profile', description: errMsg(err), variant: 'destructive' });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display text-3xl font-light">{talent ? 'Edit profile' : 'Add a talent profile'}</DialogTitle>
+          <DialogDescription>Profiles appear in the shared directory immediately.</DialogDescription>
+        </DialogHeader>
+        <DemoNotice compact />
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Name" error={errs.name}><input data-testid="input-name" maxLength={120} className={fieldCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Example: Layla Haddad" /></Field>
+          <Field label="Role" error={errs.role}><input data-testid="input-role" maxLength={120} className={fieldCls} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} placeholder="Senior product designer" /></Field>
+          <Field label="Location" error={errs.location}><input data-testid="input-location" maxLength={120} className={fieldCls} value={v.location} onChange={(e) => setV({ ...v, location: e.target.value })} placeholder="City, or Remote" /></Field>
+          <Field label="Years of experience" error={errs.experience}><input data-testid="input-experience" type="number" min={0} max={60} className={fieldCls} value={exp} onChange={(e) => setExp(e.target.value)} /></Field>
+          <Field label="Category">
+            <select data-testid="select-category" className={fieldCls} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value as TalentInput['category'] })}>
+              {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <Field label="Availability">
+            <select data-testid="select-availability" className={fieldCls} value={v.availability} onChange={(e) => setV({ ...v, availability: e.target.value as TalentInput['availability'] })}>
+              {AVAILABILITY.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label={`Skills (${v.skills.length}/15)`} error={errs.skills} hint="Press Enter or comma to add.">
+              <div className={cn(fieldCls, 'flex flex-wrap gap-1.5 py-2')}>
+                {v.skills.map((s) => (
+                  <span key={s} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs">
+                    {s}
+                    <button type="button" aria-label={`Remove ${s}`} onClick={() => setV({ ...v, skills: v.skills.filter((x) => x !== s) })}><X className="h-3 w-3" /></button>
+                  </span>
+                ))}
+                <input data-testid="input-skill" className="flex-1 min-w-[120px] bg-transparent outline-none" value={skill}
+                  onChange={(e) => setSkill(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addSkill(); } }}
+                  onBlur={addSkill} placeholder="Figma, Research…" />
+              </div>
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Bio" hint={`${v.bio.length}/3000`}>
+              <textarea data-testid="input-bio" maxLength={3000} rows={4} className={fieldCls} value={v.bio} onChange={(e) => setV({ ...v, bio: e.target.value })} placeholder="What they do best, and what they're looking for next." />
+            </Field>
+          </div>
+          <div className="sm:col-span-2 flex justify-end"><Submit busy={create.isPending || update.isPending}>{talent ? 'Save changes' : 'Add profile'}</Submit></div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const emptyJob: JobInput = { title: '', company: '', location: '', type: 'Full-time', category: 'Engineering', salary: '', description: '', status: 'Open' };
+
+export function JobDialog({ open, onOpenChange, job, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; job?: Job; onSaved?: (j: Job) => void }) {
+  const [v, setV] = useState<JobInput>(emptyJob);
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const create = useCreateJob();
+  const update = useUpdateJob();
+  const invalidate = useInvalidateAll();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (open) {
+      setV(job ? { title: job.title, company: job.company, location: job.location, type: job.type, category: job.category, salary: job.salary, description: job.description, status: job.status } : emptyJob);
+      setErrs({});
+    }
+  }, [open, job]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const er: Record<string, string> = {};
+    if (!v.title.trim()) er.title = 'Title is required.';
+    if (!v.company.trim()) er.company = 'Company is required.';
+    if (!v.location.trim()) er.location = 'Location is required.';
+    if (!v.description.trim()) er.description = 'Describe the role.';
+    setErrs(er);
+    if (Object.keys(er).length) return;
+    const data = { ...v, title: v.title.trim(), company: v.company.trim(), location: v.location.trim(), salary: v.salary.trim(), description: v.description.trim() };
+    try {
+      const saved = job ? await update.mutateAsync({ id: job.id, data }) : await create.mutateAsync({ data });
+      await invalidate();
+      toast({ title: job ? 'Opening updated' : 'Opening posted', description: `${saved.title} at ${saved.company}.` });
+      onOpenChange(false);
+      onSaved?.(saved);
+    } catch (err) {
+      toast({ title: 'Could not save opening', description: errMsg(err), variant: 'destructive' });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display text-3xl font-light">{job ? 'Edit opening' : 'Post an opening'}</DialogTitle>
+          <DialogDescription>Use example company names — this is a shared demo.</DialogDescription>
+        </DialogHeader>
+        <DemoNotice compact />
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Title" error={errs.title}><input data-testid="input-title" maxLength={150} className={fieldCls} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Lead backend engineer" /></Field>
+          <Field label="Company" error={errs.company}><input data-testid="input-company" maxLength={150} className={fieldCls} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} placeholder="Example Co." /></Field>
+          <Field label="Location" error={errs.location}><input data-testid="input-job-location" maxLength={120} className={fieldCls} value={v.location} onChange={(e) => setV({ ...v, location: e.target.value })} placeholder="Amman / Remote" /></Field>
+          <Field label="Salary (optional)"><input data-testid="input-salary" maxLength={120} className={fieldCls} value={v.salary} onChange={(e) => setV({ ...v, salary: e.target.value })} placeholder="Range or 'Competitive'" /></Field>
+          <Field label="Type">
+            <select data-testid="select-type" className={fieldCls} value={v.type} onChange={(e) => setV({ ...v, type: e.target.value as JobInput['type'] })}>{JOB_TYPES.map((c) => <option key={c}>{c}</option>)}</select>
+          </Field>
+          <Field label="Category">
+            <select data-testid="select-job-category" className={fieldCls} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value as JobInput['category'] })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Status" hint="Closed openings stop accepting applications.">
+              <div className="flex gap-2">
+                {(['Open', 'Closed'] as const).map((s) => (
+                  <button key={s} type="button" data-testid={`toggle-status-${s.toLowerCase()}`} onClick={() => setV({ ...v, status: s })}
+                    className={cn('rounded-full border px-4 py-1.5 text-sm transition', v.status === s ? 'bg-ink text-sand border-ink' : 'hover:bg-muted')}>{s}</button>
+                ))}
+              </div>
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Description" error={errs.description} hint={`${v.description.length}/5000`}>
+              <textarea data-testid="input-description" maxLength={5000} rows={6} className={fieldCls} value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} placeholder="The work, the team, and who would thrive here." />
+            </Field>
+          </div>
+          <div className="sm:col-span-2 flex justify-end"><Submit busy={create.isPending || update.isPending}>{job ? 'Save changes' : 'Post opening'}</Submit></div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingTalentIds = [] }: { open: boolean; onOpenChange: (o: boolean) => void; job: Job; presetTalentId?: number; existingTalentIds?: number[] }) {
+  const { data: talents, isLoading } = useListTalents({ query: { queryKey: getListTalentsQueryKey() } });
+  const [talentId, setTalentId] = useState<number | null>(null);
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const create = useCreateApplication();
+  const invalidate = useInvalidateAll();
+  const { toast } = useToast();
+
+  useEffect(() => { if (open) { setTalentId(presetTalentId ?? null); setNotes(''); setError(''); } }, [open, presetTalentId]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!talentId) return setError('Choose a talent profile to put forward.');
+    try {
+      await create.mutateAsync({ data: { talentId, jobId: job.id, notes: notes.trim() } });
+      await invalidate();
+      toast({ title: 'Application submitted', description: `Now tracked in the workspace under "Applied".` });
+      onOpenChange(false);
+    } catch (err) {
+      setError(errMsg(err));
+      await invalidate();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="font-display text-3xl font-light">Put someone forward</DialogTitle>
+          <DialogDescription>For <strong>{job.title}</strong> at {job.company}.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+            {isLoading && <p className="text-sm text-muted-foreground">Loading profiles…</p>}
+            {talents?.length === 0 && <p className="text-sm text-muted-foreground">No talent profiles yet. Add one from the Talent directory first.</p>}
+            {talents?.map((t) => {
+              const applied = existingTalentIds.includes(t.id);
+              return (
+                <button type="button" key={t.id} disabled={applied} data-testid={`option-talent-${t.id}`} onClick={() => { setTalentId(t.id); setError(''); }}
+                  className={cn('flex w-full items-center gap-3 rounded-xl border p-3 text-left transition', talentId === t.id ? 'border-clay bg-accent/60 ring-2 ring-clay/20' : 'hover:bg-muted/60', applied && 'opacity-50 cursor-not-allowed')}>
+                  <Monogram name={t.name} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium truncate">{t.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{t.role} · {t.location}</p>
+                  </div>
+                  {applied && <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Already applied</span>}
+                </button>
+              );
+            })}
+          </div>
+          <Field label="Notes for the hiring team (optional)" hint={`${notes.length}/3000`}>
+            <textarea data-testid="input-notes" maxLength={3000} rows={3} className={fieldCls} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Why this is a good match." />
+          </Field>
+          {error && <p data-testid="text-apply-error" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          <div className="flex justify-end"><Submit busy={create.isPending}>Submit application</Submit></div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

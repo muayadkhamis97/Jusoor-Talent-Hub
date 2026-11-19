@@ -1,6 +1,6 @@
-# [Project name]
+# Jusoor Talent Hub
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A talent agency website with a searchable talent directory, job opportunities, and recruitment/application tracking.
 
 ## Run & Operate
 
@@ -30,7 +30,9 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Public agency website, talent directory, jobs, and a recruitment workspace.
+- First release is a shared demonstration with example records, not a private recruitment system. Do not enter personal or confidential candidate information.
+- Authentication and role-based employer/recruiter access must be added before using this for private hiring data.
 
 ## User preferences
 
