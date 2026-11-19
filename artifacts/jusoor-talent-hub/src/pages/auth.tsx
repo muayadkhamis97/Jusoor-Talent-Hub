@@ -1,10 +1,12 @@
 import { SignIn, SignUp } from '@clerk/react';
 import { Link } from 'wouter';
 import { ArrowLeft } from 'lucide-react';
+import { LanguageSwitch, useLanguage } from '@/lib/language';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kicker: string; line: React.ReactNode }) {
+  const { t } = useLanguage();
   return (
     <div className="grid min-h-[100dvh] lg:grid-cols-[1fr_1.05fr] bg-background">
       <aside className="relative hidden lg:block overflow-hidden bg-ink">
@@ -13,14 +15,15 @@ function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kick
         <div className="relative flex h-full flex-col justify-between p-12 text-sand">
           <Link href="/" data-testid="link-auth-home" className="inline-flex items-center gap-2 text-sm text-sand/80 hover:text-sand"><ArrowLeft className="h-4 w-4" /> Jusoor</Link>
           <div className="rise">
-            <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-saffron">{kicker}</p>
+            <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-saffron">{t(kicker)}</p>
             <p className="mt-4 font-display text-5xl font-light leading-[1.05]">{line}</p>
-            <p className="mt-5 max-w-sm text-sand/70">Profiles and applications are only shown to the people involved. Nothing about you is listed publicly.</p>
+            <p className="mt-5 max-w-sm text-sand/70">{t('Profiles and applications are only shown to the people involved. Nothing about you is listed publicly.')}</p>
           </div>
         </div>
       </aside>
-      <main className="flex flex-col items-center justify-center px-4 py-12">
-        <Link href="/" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden"><ArrowLeft className="h-4 w-4" /> Back to Jusoor</Link>
+      <main className="relative flex flex-col items-center justify-center px-4 py-12">
+        <LanguageSwitch className="absolute end-4 top-4" />
+        <Link href="/" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden"><ArrowLeft className="h-4 w-4" /> {t('Back to Jusoor')}</Link>
         <div className="rise w-full flex justify-center">{children}</div>
       </main>
     </div>
@@ -28,16 +31,18 @@ function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kick
 }
 
 export function SignInPage() {
+  const { language } = useLanguage();
   return (
-    <AuthFrame kicker="Welcome back" line={<>Pick up where <em className="text-saffron">you left off.</em></>}>
+    <AuthFrame kicker="Welcome back" line={language === 'ar' ? <>تابع من حيث <em className="text-saffron">توقفت.</em></> : <>Pick up where <em className="text-saffron">you left off.</em></>}>
       <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
     </AuthFrame>
   );
 }
 
 export function SignUpPage() {
+  const { language } = useLanguage();
   return (
-    <AuthFrame kicker="Join Jusoor" line={<>Every great hire is a <em className="text-saffron">bridge.</em></>}>
+    <AuthFrame kicker="Join Jusoor" line={language === 'ar' ? <>نسدّ <br /><em className="text-saffron">فجوة الفرص</em></> : <>Bridging the <br /><em className="text-saffron">Opportunity Gap</em></>}>
       <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
     </AuthFrame>
   );

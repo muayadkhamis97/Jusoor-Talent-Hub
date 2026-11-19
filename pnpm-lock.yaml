@@ -239,6 +239,9 @@ importers:
 
   artifacts/jusoor-talent-hub:
     dependencies:
+      '@clerk/localizations':
+        specifier: ^4.25.0
+        version: 4.25.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
       '@clerk/react':
         specifier: ^6.18.9
         version: 6.18.9(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
@@ -769,6 +772,10 @@ packages:
     engines: {node: '>=20.9.0'}
     peerDependencies:
       express: ^4.17.0 || ^5.0.0
+
+  '@clerk/localizations@4.25.0':
+    resolution: {integrity: sha512-jTjLpJyByWBdWHdybxGSQcEooPYGTvAhvmWdLHIVwj3AAsMcq4NRNZ9BUEc6ZXXGrdnxFMaXlgix5GMsSb+Zug==}
+    engines: {node: '>=20.9.0'}
 
   '@clerk/react@6.18.9':
     resolution: {integrity: sha512-39e3XtC5z8/l59c6hMmmO5Hxfjpgq31oNp3qvLo6zTLm6tTOK73TKeE1Ge7mwjl2Lhk60eysTq3r9mubZUTjsQ==}
@@ -3324,6 +3331,13 @@ snapshots:
       '@clerk/backend': 3.30.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
       '@clerk/shared': 4.46.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
       express: 5.3.0
+    transitivePeerDependencies:
+      - react
+      - react-dom
+
+  '@clerk/localizations@4.25.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)':
+    dependencies:
+      '@clerk/shared': 4.46.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
     transitivePeerDependencies:
       - react
       - react-dom

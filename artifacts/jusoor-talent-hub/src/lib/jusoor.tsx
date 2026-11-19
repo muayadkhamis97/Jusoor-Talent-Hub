@@ -7,6 +7,8 @@ import {
   getListActivityQueryKey,
 } from '@workspace/api-client-react';
 import { formatDistanceToNow } from 'date-fns';
+import { ar } from 'date-fns/locale/ar';
+import type { Language } from '@/lib/language';
 
 export const CATEGORIES = ['Design', 'Engineering', 'Marketing', 'Product', 'Business'] as const;
 export const AVAILABILITY = ['Available', 'Open to offers', 'Unavailable'] as const;
@@ -42,8 +44,12 @@ export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 }
 
-export function ago(date: string) {
-  try { return formatDistanceToNow(new Date(date), { addSuffix: true }); } catch { return ''; }
+export function ago(date: string, language?: Language) {
+  try {
+    const isArabic = language ? language === 'ar' : typeof document !== 'undefined' && document.documentElement.lang === 'ar';
+    const locale = isArabic ? ar : undefined;
+    return formatDistanceToNow(new Date(date), { addSuffix: true, locale });
+  } catch { return ''; }
 }
 
 export function errMsg(e: unknown) {

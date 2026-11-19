@@ -9,6 +9,7 @@ import { useAccount } from '@/lib/account';
 import { errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useLanguage } from '@/lib/language';
 
 export function PageSkeleton() {
   return (
@@ -20,14 +21,15 @@ export function PageSkeleton() {
 }
 
 export function PrivateGate({ what = 'this page' }: { what?: string }) {
+  const { t } = useLanguage();
   return (
     <div className="mx-auto max-w-xl px-5 py-24 text-center rise">
       <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ink text-saffron"><Lock className="h-5 w-5" /></div>
-      <h1 className="mt-6 text-4xl font-light tracking-tight">Sign in to see {what}.</h1>
-      <p className="mt-3 text-muted-foreground">Talent profiles and applications are private. They're shown only to the person they belong to, employers they apply to, and Jusoor recruiters.</p>
+      <h1 className="mt-6 text-4xl font-light tracking-tight">{t('Sign in to see')} {t(what)}.</h1>
+      <p className="mt-3 text-muted-foreground">{t("Talent profiles and applications are private. They're shown only to the person they belong to, employers they apply to, and Jusoor recruiters.")}</p>
       <div className="mt-8 flex justify-center gap-3">
-        <Link href="/sign-in" data-testid="link-gate-sign-in" className="rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5">Sign in</Link>
-        <Link href="/sign-up" data-testid="link-gate-sign-up" className="rounded-full border px-6 py-3 transition hover:bg-card">Create an account</Link>
+        <Link href="/sign-in" data-testid="link-gate-sign-in" className="rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5">{t('Sign in')}</Link>
+        <Link href="/sign-up" data-testid="link-gate-sign-up" className="rounded-full border px-6 py-3 transition hover:bg-card">{t('Create an account')}</Link>
       </div>
     </div>
   );
@@ -39,6 +41,7 @@ const CHOICES: { role: AccountInputRole; icon: typeof UserRound; title: string; 
 ];
 
 export function Enrollment() {
+  const { t } = useLanguage();
   const qc = useQueryClient();
   const enroll = useEnrollAccount();
   const invalidate = useInvalidateAll();
@@ -53,7 +56,7 @@ export function Enrollment() {
       const acc = await enroll.mutateAsync({ data: { role: pick } });
       qc.setQueryData(getGetAccountQueryKey(), acc);
       await invalidate();
-      toast({ title: 'You are all set', description: pick === 'candidate' ? 'Start with your private profile.' : 'Post your first opening whenever you are ready.' });
+      toast({ title: t('You are all set'), description: t(pick === 'candidate' ? 'Start with your private profile.' : 'Post your first opening whenever you are ready.') });
     } catch (e) {
       const msg = errMsg(e);
       if (/409|already/i.test(msg) || /409/.test(String((e as { status?: number })?.status))) {
@@ -66,9 +69,9 @@ export function Enrollment() {
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-14 md:py-20">
-      <p className="rise font-mono text-[11px] uppercase tracking-[0.2em] text-clay">One last step</p>
-      <h1 className="rise mt-3 text-4xl md:text-6xl font-light tracking-tight leading-[1.02]" style={{ animationDelay: '60ms' }}>Which side of the <em className="text-clay">bridge</em> are you on?</h1>
-      <p className="rise mt-4 max-w-xl text-foreground/70" style={{ animationDelay: '120ms' }}>This decides what you can see and do. It's a one-time choice, so pick the one that fits how you'll use Jusoor.</p>
+      <p className="rise font-mono text-[11px] uppercase tracking-[0.2em] text-clay">{t('One last step')}</p>
+      <h1 className="rise mt-3 text-4xl md:text-6xl font-light tracking-tight leading-[1.02]" style={{ animationDelay: '60ms' }}>{t('Which side of the')} <em className="text-clay">{t('bridge')}</em> {t('are you on?')}</h1>
+      <p className="rise mt-4 max-w-xl text-foreground/70" style={{ animationDelay: '120ms' }}>{t("This decides what you can see and do. It's a one-time choice, so pick the one that fits how you'll use Jusoor.")}</p>
       <div className="mt-10 grid gap-4 md:grid-cols-2">
         {CHOICES.map((c, i) => {
           const on = pick === c.role;
@@ -80,21 +83,21 @@ export function Enrollment() {
                 <Check className={cn('h-4 w-4', on && 'pop')} />
               </span>
               <c.icon className="h-6 w-6 text-clay" />
-              <p className="mt-5 font-display text-3xl font-light">{c.title}</p>
-              <p className="mt-2 text-foreground/70">{c.body}</p>
+              <p className="mt-5 font-display text-3xl font-light">{t(c.title)}</p>
+              <p className="mt-2 text-foreground/70">{t(c.body)}</p>
               <ul className="mt-5 space-y-2 border-t pt-5">
-                {c.points.map((p) => <li key={p} className="flex gap-2 text-sm text-foreground/75"><span className="mt-2 h-1 w-3 shrink-0 rounded bg-clay/60" />{p}</li>)}
+                {c.points.map((p) => <li key={p} className="flex gap-2 text-sm text-foreground/75"><span className="mt-2 h-1 w-3 shrink-0 rounded bg-clay/60" />{t(p)}</li>)}
               </ul>
             </button>
           );
         })}
       </div>
-      {error && <p data-testid="text-enroll-error" className="mt-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error} <button className="underline ml-1" onClick={confirm}>Try again</button></p>}
+      {error && <p data-testid="text-enroll-error" className="mt-6 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{t(error)} <button className="underline ml-1" onClick={confirm}>{t('Try again')}</button></p>}
       <div className="mt-8 flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-muted-foreground max-w-sm">Jusoor recruiters are added by our team directly and can't be chosen here.</p>
+        <p className="text-xs text-muted-foreground max-w-sm">{t("Jusoor recruiters are added by our team directly and can't be chosen here.")}</p>
         <button data-testid="button-confirm-role" disabled={!pick || enroll.isPending} onClick={confirm}
           className="group inline-flex items-center justify-center gap-2 rounded-full bg-ink px-7 py-3.5 text-sand transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-40 disabled:translate-y-0 disabled:shadow-none">
-          {enroll.isPending ? 'Setting up your workspace…' : pick ? `Continue as ${pick}` : 'Choose one to continue'}
+          {enroll.isPending ? t('Setting up your workspace…') : pick ? `${t('Continue as')} ${t(pick)}` : t('Choose one to continue')}
           {!enroll.isPending && <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />}
         </button>
       </div>

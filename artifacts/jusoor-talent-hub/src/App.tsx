@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { ClerkProvider, Show, useAuth, useClerk } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
 import { shadcn } from '@clerk/themes';
+import { arSA } from '@clerk/localizations';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -18,8 +19,10 @@ import JobDetail from '@/pages/job-detail';
 import Workspace from '@/pages/workspace';
 import AdminPage from '@/pages/admin';
 import CareerProgramPage from '@/pages/career-program';
+import AboutPage from '@/pages/about';
 import { useAccount } from '@/lib/account';
 import { SignInPage, SignUpPage } from '@/pages/auth';
+import { LanguageProvider, useLanguage } from '@/lib/language';
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -174,6 +177,7 @@ function Router() {
               <Route path="/agency" component={AgencyRoute} />
               <Route path="/workspace" component={WorkspaceRoute} />
               <Route path="/admin" component={AdminRoute} />
+              <Route path="/about" component={AboutPage} />
               <Route path="/career-development-program" component={CareerProgramPage} />
               <Route path="/welcome"><Redirect to="/workspace" /></Route>
               <Route path="/talent" component={TalentRoute} />
@@ -196,6 +200,7 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
+  const { language } = useLanguage();
   return (
     <ClerkProvider
       publishableKey={clerkPubKey}
@@ -203,7 +208,7 @@ function ClerkProviderWithRoutes() {
       appearance={clerkAppearance}
       signInUrl={`${basePath}/sign-in`}
       signUpUrl={`${basePath}/sign-up`}
-      localization={{
+      localization={language === 'ar' ? arSA : {
         signIn: { start: { title: 'Welcome back to Jusoor', subtitle: 'Sign in to your private workspace' } },
         signUp: { start: { title: 'Join Jusoor', subtitle: 'Your profile stays private to the people you choose' } },
       }}
@@ -222,9 +227,11 @@ function ClerkProviderWithRoutes() {
 
 function App() {
   return (
-    <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes />
-    </WouterRouter>
+    <LanguageProvider>
+      <WouterRouter base={basePath}>
+        <ClerkProviderWithRoutes />
+      </WouterRouter>
+    </LanguageProvider>
   );
 }
 
