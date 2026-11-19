@@ -9,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { AVAILABILITY, CATEGORIES, JOB_TYPES, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { Monogram } from '@/components/bits';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 
 export const fieldCls = 'w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm outline-none transition focus:border-clay focus:ring-2 focus:ring-clay/20';
 
@@ -36,6 +36,7 @@ function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
 const emptyTalent: TalentInput = { name: '', role: '', location: '', category: 'Design', skills: [], experience: 0, bio: '', availability: 'Available' };
 
 export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; talent?: Talent; onSaved?: (t: Talent) => void }) {
+  const { account } = useAccount();
   const [v, setV] = useState<TalentInput>(emptyTalent);
   const [exp, setExp] = useState('0');
   const [skill, setSkill] = useState('');
@@ -87,7 +88,9 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-light">{talent ? 'Edit profile' : 'Add a talent profile'}</DialogTitle>
-          <DialogDescription>Your name, experience, and skills will appear to signed-in employer accounts.</DialogDescription>
+          <DialogDescription>{account?.role === 'admin' && !talent
+            ? 'This adds a directory profile, not a login account. Invite the person by email if they also need to sign in.'
+            : 'This profile is visible to signed-in employer accounts.'}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" error={errs.name}><input data-testid="input-name" maxLength={120} className={fieldCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Example: Layla Haddad" /></Field>

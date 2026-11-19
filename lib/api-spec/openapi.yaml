@@ -20,7 +20,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Account" }
-        "404": { description: Choose an account type }
+        "404": { description: Account setup is required }
     post:
       operationId: createCurrentAccount
       requestBody:
@@ -35,6 +35,53 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Account" }
         "409": { description: Account already configured }
+  /admin/overview:
+    get:
+      operationId: getAdminOverview
+      responses:
+        "200":
+          description: Platform account and invitation overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminOverview" }
+  /admin/invites:
+    post:
+      operationId: createAdminInvite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminInviteInput" }
+      responses:
+        "201":
+          description: Invitation sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminInvite" }
+        "409": { description: Account or invitation already exists }
+  /admin/invites/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      operationId: deleteAdminInvite
+      responses:
+        "204": { description: Invitation cancelled }
+  /admin/accounts/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateAdminAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminAccountUpdate" }
+      responses:
+        "200":
+          description: Account access updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminAccount" }
   /talents:
     get:
       operationId: listTalents
@@ -272,10 +319,54 @@ components:
         role: { type: string, enum: [talent, employer] }
     Account:
       type: object
-      required: [userId, role]
+      required: [userId, role, email, isActive]
       properties:
         userId: { type: string }
-        role: { type: string, enum: [talent, employer] }
+        role: { type: string, enum: [admin, recruiter, talent, employer] }
+        email: { type: string }
+        isActive: { type: boolean }
+    AdminInviteInput:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email, maxLength: 320 }
+        role: { type: string, enum: [recruiter, talent] }
+    AdminInvite:
+      type: object
+      required: [id, email, role, createdAt]
+      properties:
+        id: { type: integer }
+        email: { type: string }
+        role: { type: string, enum: [recruiter, talent] }
+        createdAt: { type: string }
+    AdminAccount:
+      type: object
+      required: [userId, email, role, isActive, createdAt]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [admin, recruiter, talent, employer] }
+        isActive: { type: boolean }
+        createdAt: { type: string }
+    AdminAccountUpdate:
+      type: object
+      required: [isActive]
+      properties:
+        isActive: { type: boolean }
+        role: { type: string, enum: [recruiter, talent, employer] }
+    AdminOverview:
+      type: object
+      required: [accounts, invites, counts]
+      properties:
+        accounts: { type: array, items: { $ref: "#/components/schemas/AdminAccount" } }
+        invites: { type: array, items: { $ref: "#/components/schemas/AdminInvite" } }
+        counts:
+          type: object
+          required: [talents, jobs, applications]
+          properties:
+            talents: { type: integer }
+            jobs: { type: integer }
+            applications: { type: integer }
     Summary:
       type: object
       required: [talents, openJobs, applications, hired, stages, categories]

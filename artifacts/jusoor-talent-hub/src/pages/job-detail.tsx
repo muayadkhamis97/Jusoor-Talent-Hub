@@ -8,7 +8,7 @@ import { ApplyDialog, JobDialog } from '@/components/forms';
 import { POLL, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 import { useAuth } from '@clerk/react';
 
 export default function JobDetail() {
@@ -34,7 +34,7 @@ export default function JobDetail() {
   if (!j) return <div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Opening not found" body="It may have been removed." action={<Link href="/jobs" className="rounded-full border px-4 py-2 text-sm">Back to openings</Link>} /></div>;
 
   const isOpen = j.status === 'Open';
-  const canManage = account?.role === 'employer' && j.isOwner;
+  const canManage = account?.role === 'admin' || ((account?.role === 'employer' || account?.role === 'recruiter') && j.isOwner);
   const canApply = account?.role === 'talent';
 
   return (

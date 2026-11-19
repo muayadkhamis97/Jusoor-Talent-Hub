@@ -6,7 +6,7 @@ import { CardSkeletons, CategoryTag, EmptyState, ErrorState, Monogram, PageHead 
 import { TalentDialog } from '@/components/forms';
 import { AVAIL_DOT, AVAILABILITY, CATEGORIES, POLL, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 
 export default function TalentPage() {
   const { account } = useAccount();
@@ -15,8 +15,8 @@ export default function TalentPage() {
   const [cat, setCat] = useState('All');
   const [avail, setAvail] = useState('All');
   const [open, setOpen] = useState(false);
-  const canAdd = account?.role === 'talent' && !data?.some((t) => t.isOwner);
-  const ownProfile = data?.find((t) => t.isOwner);
+  const canAdd = account?.role === 'admin' || account?.role === 'recruiter' || (account?.role === 'talent' && !data?.some((t) => t.isOwner));
+  const ownProfile = account?.role === 'admin' ? undefined : data?.find((t) => t.isOwner);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();

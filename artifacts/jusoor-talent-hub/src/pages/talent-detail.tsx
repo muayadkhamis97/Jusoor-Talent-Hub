@@ -8,7 +8,7 @@ import { TalentDialog } from '@/components/forms';
 import { AVAIL_DOT, POLL, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 
 export default function TalentDetail() {
   const { account } = useAccount();
@@ -22,8 +22,8 @@ export default function TalentDetail() {
   const { toast } = useToast();
   const [edit, setEdit] = useState(false);
   const [confirm, setConfirm] = useState(false);
-
   const t = talents.data?.find((x) => x.id === id);
+  const canManage = account?.role === 'admin' || (t?.isOwner && (account?.role === 'talent' || account?.role === 'recruiter'));
   const mine = (apps.data ?? []).filter((a) => a.talentId === id);
 
   if (talents.isLoading) return <div className="mx-auto max-w-5xl px-5 py-16 space-y-4"><Skeleton className="h-24 w-24 rounded-full" /><Skeleton className="h-10 w-1/2" /><Skeleton className="h-32 w-full" /></div>;
@@ -46,7 +46,7 @@ export default function TalentDetail() {
               <span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[t.availability])} />{t.availability}</span>
             </div>
           </div>
-          {t.isOwner && account?.role === 'talent' && <div className="flex gap-2">
+          {canManage && <div className="flex gap-2">
             <button data-testid="button-edit-talent" onClick={() => setEdit(true)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-muted transition"><Pencil className="h-3.5 w-3.5" /> Edit</button>
             <button data-testid="button-delete-talent" onClick={() => setConfirm(true)} className="inline-flex items-center gap-2 rounded-full border border-destructive/30 px-4 py-2 text-sm text-destructive hover:bg-destructive/10 transition"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
           </div>}
@@ -79,8 +79,8 @@ export default function TalentDetail() {
         </div>
       </section>
 
-      {t.isOwner && <TalentDialog open={edit} onOpenChange={setEdit} talent={t} />}
-      {t.isOwner && <ConfirmDelete open={confirm} onOpenChange={setConfirm} title={`Delete ${t.name}?`}
+      {canManage && <TalentDialog open={edit} onOpenChange={setEdit} talent={t} />}
+      {canManage && <ConfirmDelete open={confirm} onOpenChange={setConfirm} title={`Delete ${t.name}?`}
         description={<><p>This removes your profile from the directory.</p>{mine.length > 0 && <p className="font-medium text-destructive">{mine.length} related application{mine.length > 1 ? 's' : ''} will also be deleted.</p>}<p>This cannot be undone.</p></>}
         onConfirm={async () => {
           try {

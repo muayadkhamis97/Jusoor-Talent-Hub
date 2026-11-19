@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import { Menu, X } from 'lucide-react';
 import { useAuth, useClerk } from '@clerk/react';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/lib/account-context';
 
 const NAV = [
   { href: '/', label: 'Agency' },
@@ -13,12 +14,13 @@ const NAV = [
 
 export function Logo() {
   return (
-    <Link href="/" data-testid="link-home" className="group flex items-center gap-2.5">
-      <svg viewBox="0 0 40 24" className="h-6 w-10 text-clay transition-transform duration-500 group-hover:-translate-y-0.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-        <path d="M3 21 Q20 -4 37 21" /><path d="M11 21 V12 M20 21 V8 M29 21 V12" strokeWidth="1.5" opacity=".6" />
-        <path d="M1 21 H39" />
-      </svg>
-      <span className="font-display text-xl font-semibold tracking-tight">Jusoor<span className="text-clay">.</span></span>
+    <Link href="/" data-testid="link-home" aria-label="Jusoor Talent Hub" className="group flex items-center gap-3">
+      <img src={`${import.meta.env.BASE_URL}brand/jusoor-mark-color.png`} alt="" aria-hidden="true"
+        className="h-10 w-auto object-contain transition-transform duration-500 group-hover:-translate-y-0.5" />
+      <span className="flex flex-col leading-none">
+        <span className="font-sans text-base font-bold uppercase tracking-[0.13em] text-clay">Jusoor</span>
+        <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Talent Hub</span>
+      </span>
     </Link>
   );
 }
@@ -28,6 +30,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { isLoaded, isSignedIn } = useAuth();
   const { signOut } = useClerk();
+  const { account } = useAccount();
+  const nav = account?.role === 'admin' ? [...NAV, { href: '/admin', label: 'Admin' }] : NAV;
   const active = (h: string) => (h === '/' ? loc === '/' : loc.startsWith(h));
   return (
     <div className="min-h-[100dvh] flex flex-col">
@@ -35,7 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5">
           <Logo />
           <nav className="hidden md:flex items-center gap-1 rounded-full border bg-card/70 p-1">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <Link key={n.href} href={n.href} data-testid={`link-nav-${n.label.toLowerCase()}`}
                 className={cn('relative rounded-full px-4 py-1.5 text-sm transition-colors', active(n.href) ? 'bg-ink text-sand' : 'text-foreground/70 hover:text-foreground')}>
                 {n.label}
@@ -57,7 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {open && (
           <nav className="md:hidden border-t bg-background px-5 py-3 flex flex-col">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
                 className={cn('py-3 font-display text-2xl', active(n.href) ? 'text-clay' : '')}>{n.label}</Link>
             ))}
@@ -76,7 +80,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <p className="mt-2 text-sm text-muted-foreground max-w-md">Jusoor means "bridges". A talent partner built around people, not pipelines.</p>
           </div>
           <div className="flex gap-5 text-sm text-muted-foreground">
-            {NAV.map((n) => <Link key={n.href} href={n.href} className="hover:text-foreground">{n.label}</Link>)}
+            {nav.map((n) => <Link key={n.href} href={n.href} className="hover:text-foreground">{n.label}</Link>)}
           </div>
         </div>
       </footer>

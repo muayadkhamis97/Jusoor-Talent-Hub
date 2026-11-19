@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { CATEGORY_TONE, initials } from '@/lib/jusoor';
 
-const MONO_TONES = ['bg-clay text-primary-foreground', 'bg-ink text-sand', 'bg-saffron text-ink', 'bg-[hsl(160_30%_38%)] text-sand', 'bg-[hsl(340_35%_45%)] text-sand'];
+const MONO_TONES = ['bg-clay text-primary-foreground', 'bg-ink text-sand', 'bg-saffron text-ink', 'bg-secondary text-secondary-foreground', 'bg-[hsl(355_40%_82%)] text-ink'];
 
 export function Monogram({ name, size = 'md', className }: { name: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
   const tone = MONO_TONES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % MONO_TONES.length];
@@ -64,8 +64,8 @@ export function CardSkeletons({ n = 6 }: { n?: number }) {
 }
 
 export function ConfirmDelete({
-  open, onOpenChange, title, description, onConfirm,
-}: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; onConfirm: () => Promise<unknown> }) {
+  open, onOpenChange, title, description, onConfirm, confirmLabel = 'Delete permanently',
+}: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description: ReactNode; onConfirm: () => Promise<unknown>; confirmLabel?: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
@@ -86,7 +86,7 @@ export function ConfirmDelete({
               try { await onConfirm(); onOpenChange(false); } catch { /* caller toasts */ } finally { setBusy(false); }
             }}
           >
-            {busy ? 'Deleting…' : 'Delete permanently'}
+            {busy ? 'Working…' : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -12,7 +12,7 @@ import { Field, fieldCls } from '@/components/forms';
 import { POLL, STAGES, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 
 export default function Workspace() {
   const { account } = useAccount();

@@ -23,6 +23,11 @@ import type {
   Account,
   AccountInput,
   Activity,
+  AdminAccount,
+  AdminAccountUpdate,
+  AdminInvite,
+  AdminInviteInput,
+  AdminOverview,
   Application,
   ApplicationInput,
   ApplicationUpdate,
@@ -212,6 +217,310 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateCurrentAccountMutationOptions(options));
+    }
+
+export const getGetAdminOverviewUrl = () => {
+
+
+
+
+  return `/api/admin/overview`
+}
+
+export const getAdminOverview = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminOverview> => {
+
+  return customFetch<AdminOverview>(getGetAdminOverviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminOverviewQueryKey = () => {
+    return [
+    `/api/admin/overview`
+    ] as const;
+    }
+
+
+export const getGetAdminOverviewQueryOptions = <TData = Awaited<ReturnType<typeof getAdminOverview>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminOverviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminOverview>>> = ({ signal }) => getAdminOverview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminOverview>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminOverview>>>
+export type GetAdminOverviewQueryError = ErrorType<unknown>
+
+
+
+export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOverview>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminOverview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminInviteUrl = () => {
+
+
+
+
+  return `/api/admin/invites`
+}
+
+export const createAdminInvite = async (adminInviteInput: AdminInviteInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminInvite> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminInvite>(getCreateAdminInviteUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminInviteInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminInviteMutationKey = () => ['createAdminInvite'] as const;
+
+export const getCreateAdminInviteMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminInviteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminInvite>>, CreateAdminInviteMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminInvite(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminInviteMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminInvite>>>
+    export type CreateAdminInviteMutationBody = BodyType<AdminInviteInput>
+    export type CreateAdminInviteMutationError = ErrorType<void>
+    export type CreateAdminInviteMutationVariables = {data: BodyType<AdminInviteInput>}
+
+    export const useCreateAdminInvite = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminInvite>>, TError,CreateAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminInvite>>,
+        TError,
+        CreateAdminInviteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminInviteMutationOptions(options));
+    }
+
+export const getDeleteAdminInviteUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/invites/${id}`
+}
+
+export const deleteAdminInvite = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDeleteAdminInviteUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteAdminInviteMutationKey = () => ['deleteAdminInvite'] as const;
+
+export const getDeleteAdminInviteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminInvite>>, TError,DeleteAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAdminInvite>>, TError,DeleteAdminInviteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAdminInviteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAdminInvite>>, DeleteAdminInviteMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAdminInvite(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAdminInviteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAdminInvite>>>
+
+    export type DeleteAdminInviteMutationError = ErrorType<unknown>
+    export type DeleteAdminInviteMutationVariables = {id: number}
+
+    export const useDeleteAdminInvite = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAdminInvite>>, TError,DeleteAdminInviteMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAdminInvite>>,
+        TError,
+        DeleteAdminInviteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAdminInviteMutationOptions(options));
+    }
+
+export const getUpdateAdminAccountUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/accounts/${userId}`
+}
+
+export const updateAdminAccount = async (userId: string,
+    adminAccountUpdate: AdminAccountUpdate, options?: Parameters<typeof customFetch>[1]): Promise<AdminAccount> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminAccount>(getUpdateAdminAccountUrl(userId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminAccountUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdminAccountMutationKey = () => ['updateAdminAccount'] as const;
+
+export const getUpdateAdminAccountMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAccount>>, TError,UpdateAdminAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdminAccount>>, TError,UpdateAdminAccountMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdminAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdminAccount>>, UpdateAdminAccountMutationVariables> = (props) => {
+          const {userId,data} = props ?? {};
+
+          return  updateAdminAccount(userId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdminAccountMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdminAccount>>>
+    export type UpdateAdminAccountMutationBody = BodyType<AdminAccountUpdate>
+    export type UpdateAdminAccountMutationError = ErrorType<unknown>
+    export type UpdateAdminAccountMutationVariables = {userId: string;data: BodyType<AdminAccountUpdate>}
+
+    export const useUpdateAdminAccount = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdminAccount>>, TError,UpdateAdminAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdminAccount>>,
+        TError,
+        UpdateAdminAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdminAccountMutationOptions(options));
     }
 
 export const getListTalentsUrl = () => {

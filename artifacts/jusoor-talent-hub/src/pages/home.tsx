@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CategoryTag, Monogram } from '@/components/bits';
 import { CATEGORIES, POLL } from '@/lib/jusoor';
 import { useAuth } from '@clerk/react';
-import { useAccount } from '@/lib/auth';
+import { useAccount } from '@/lib/account-context';
 
 const STEPS = [
   { icon: Compass, t: 'We listen first', b: 'Every engagement starts with a conversation about the work itself — the team, the pace, what success looks like at month six.' },

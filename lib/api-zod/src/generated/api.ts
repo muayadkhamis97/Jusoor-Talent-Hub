@@ -10,7 +10,9 @@ import * as zod from 'zod';
 
 export const GetCurrentAccountResponse = zod.object({
   "userId": zod.string(),
-  "role": zod.enum(['talent', 'employer'])
+  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "email": zod.string(),
+  "isActive": zod.boolean()
 })
 
 
@@ -20,7 +22,73 @@ export const CreateCurrentAccountBody = zod.object({
 
 export const CreateCurrentAccountResponse = zod.object({
   "userId": zod.string(),
-  "role": zod.enum(['talent', 'employer'])
+  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "email": zod.string(),
+  "isActive": zod.boolean()
+})
+
+
+export const GetAdminOverviewResponse = zod.object({
+  "accounts": zod.array(zod.object({
+  "userId": zod.string(),
+  "email": zod.string(),
+  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "isActive": zod.boolean(),
+  "createdAt": zod.string()
+})),
+  "invites": zod.array(zod.object({
+  "id": zod.number().int(),
+  "email": zod.string(),
+  "role": zod.enum(['recruiter', 'talent']),
+  "createdAt": zod.string()
+})),
+  "counts": zod.object({
+  "talents": zod.number().int(),
+  "jobs": zod.number().int(),
+  "applications": zod.number().int()
+})
+})
+
+
+export const createAdminInviteBodyEmailMax = 320;
+
+
+
+export const CreateAdminInviteBody = zod.object({
+  "email": zod.string().email().max(createAdminInviteBodyEmailMax),
+  "role": zod.enum(['recruiter', 'talent'])
+})
+
+export const CreateAdminInviteResponse = zod.object({
+  "id": zod.number().int(),
+  "email": zod.string(),
+  "role": zod.enum(['recruiter', 'talent']),
+  "createdAt": zod.string()
+})
+
+
+export const DeleteAdminInviteParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DeleteAdminInviteResponse = zod.void()
+
+
+export const UpdateAdminAccountParams = zod.object({
+  "userId": zod.coerce.string()
+})
+
+export const UpdateAdminAccountBody = zod.object({
+  "isActive": zod.boolean(),
+  "role": zod.enum(['recruiter', 'talent', 'employer']).optional()
+})
+
+export const UpdateAdminAccountResponse = zod.object({
+  "userId": zod.string(),
+  "email": zod.string(),
+  "role": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "isActive": zod.boolean(),
+  "createdAt": zod.string()
 })
 
 

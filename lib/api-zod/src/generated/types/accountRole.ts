@@ -10,6 +10,8 @@ export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
 
 
 export const AccountRole = {
+  admin: 'admin',
+  recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
 } as const;

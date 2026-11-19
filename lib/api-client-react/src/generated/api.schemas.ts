@@ -190,6 +190,8 @@ export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
 
 
 export const AccountRole = {
+  admin: 'admin',
+  recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
 } as const;
@@ -197,6 +199,81 @@ export const AccountRole = {
 export interface Account {
   userId: string;
   role: AccountRole;
+  email: string;
+  isActive: boolean;
+}
+
+export type AdminInviteInputRole = typeof AdminInviteInputRole[keyof typeof AdminInviteInputRole];
+
+
+export const AdminInviteInputRole = {
+  recruiter: 'recruiter',
+  talent: 'talent',
+} as const;
+
+export interface AdminInviteInput {
+  /** @maxLength 320 */
+  email: string;
+  role: AdminInviteInputRole;
+}
+
+export type AdminInviteRole = typeof AdminInviteRole[keyof typeof AdminInviteRole];
+
+
+export const AdminInviteRole = {
+  recruiter: 'recruiter',
+  talent: 'talent',
+} as const;
+
+export interface AdminInvite {
+  id: number;
+  email: string;
+  role: AdminInviteRole;
+  createdAt: string;
+}
+
+export type AdminAccountRole = typeof AdminAccountRole[keyof typeof AdminAccountRole];
+
+
+export const AdminAccountRole = {
+  admin: 'admin',
+  recruiter: 'recruiter',
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface AdminAccount {
+  userId: string;
+  email: string;
+  role: AdminAccountRole;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export type AdminAccountUpdateRole = typeof AdminAccountUpdateRole[keyof typeof AdminAccountUpdateRole];
+
+
+export const AdminAccountUpdateRole = {
+  recruiter: 'recruiter',
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface AdminAccountUpdate {
+  isActive: boolean;
+  role?: AdminAccountUpdateRole;
+}
+
+export type AdminOverviewCounts = {
+  talents: number;
+  jobs: number;
+  applications: number;
+};
+
+export interface AdminOverview {
+  accounts: AdminAccount[];
+  invites: AdminInvite[];
+  counts: AdminOverviewCounts;
 }
 
 export interface Count {
