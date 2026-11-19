@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowUpRight, Plus, Search } from 'lucide-react';
 import { useListJobs, getListJobsQueryKey } from '@workspace/api-client-react';
-import { CardSkeletons, CategoryTag, DemoNotice, EmptyState, ErrorState, PageHead } from '@/components/bits';
+import { CardSkeletons, CategoryTag, EmptyState, ErrorState, PageHead } from '@/components/bits';
 import { JobDialog } from '@/components/forms';
 import { CATEGORIES, JOB_TYPES, POLL, ago, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/lib/auth';
 
 export default function JobsPage() {
+  const { account } = useAccount();
   const { data, isLoading, error, refetch } = useListJobs({ query: { queryKey: getListJobsQueryKey(), refetchInterval: POLL } });
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('All');
@@ -25,9 +27,9 @@ export default function JobsPage() {
   return (
     <div className="mx-auto max-w-7xl px-5 py-12 md:py-16 space-y-10">
       <PageHead eyebrow="Openings" title={<>Work worth <em className="text-clay">crossing for.</em></>}>
-        <button data-testid="button-add-job" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
+        {account?.role === 'employer' && <button data-testid="button-add-job" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
           <Plus className="h-4 w-4" /> Post opening
-        </button>
+        </button>}
       </PageHead>
 
       <div className="grid gap-3 md:grid-cols-[1fr_auto_auto_auto] rise" style={{ animationDelay: '100ms' }}>
@@ -52,8 +54,8 @@ export default function JobsPage() {
       {isLoading ? <CardSkeletons n={4} /> : error ? <ErrorState message={errMsg(error)} onRetry={() => refetch()} /> :
         list.length === 0 ? (
           <EmptyState title={data?.length ? 'Nothing matches those filters' : 'No openings yet'}
-            body={data?.length ? 'Loosen the filters or check closed roles.' : 'Post an example opening to start the demo pipeline.'}
-            action={<button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Post opening</button>} />
+            body={data?.length ? 'Loosen the filters or check closed roles.' : 'New openings from employers will appear here.'}
+            action={account?.role === 'employer' ? <button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Post opening</button> : undefined} />
         ) : (
           <div className="space-y-3">
             {list.map((j, i) => (
@@ -78,8 +80,7 @@ export default function JobsPage() {
             ))}
           </div>
         )}
-      <DemoNotice />
-      <JobDialog open={open} onOpenChange={setOpen} />
+      {account?.role === 'employer' && <JobDialog open={open} onOpenChange={setOpen} />}
     </div>
   );
 }

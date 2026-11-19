@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Menu, X } from 'lucide-react';
+import { useAuth, useClerk } from '@clerk/react';
 import { cn } from '@/lib/utils';
 
 const NAV = [
@@ -25,12 +26,11 @@ export function Logo() {
 export function Shell({ children }: { children: ReactNode }) {
   const [loc] = useLocation();
   const [open, setOpen] = useState(false);
+  const { isLoaded, isSignedIn } = useAuth();
+  const { signOut } = useClerk();
   const active = (h: string) => (h === '/' ? loc === '/' : loc.startsWith(h));
   return (
     <div className="min-h-[100dvh] flex flex-col">
-      <div className="bg-ink text-sand/90 text-[11px] font-mono tracking-wide text-center px-4 py-1.5">
-        SHARED DEMO — example records only. Do not enter private data.
-      </div>
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5">
           <Logo />
@@ -42,9 +42,15 @@ export function Shell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <Link href="/jobs" data-testid="link-header-post" className="hidden md:inline-flex rounded-full bg-clay px-4 py-2 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
-            Post an opening
-          </Link>
+          <div className="hidden md:flex items-center gap-2">
+            {isLoaded && isSignedIn ? <>
+              <Link href="/workspace" className="rounded-full bg-clay px-4 py-2 text-sm font-medium text-primary-foreground">Workspace</Link>
+              <button onClick={() => signOut({ redirectUrl: baseHome() })} className="rounded-full border px-4 py-2 text-sm hover:bg-muted">Sign out</button>
+            </> : isLoaded ? <>
+              <Link href="/sign-in" className="rounded-full border px-4 py-2 text-sm hover:bg-muted">Sign in</Link>
+              <Link href="/sign-up" className="rounded-full bg-clay px-4 py-2 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">Join Jusoor</Link>
+            </> : null}
+          </div>
           <button data-testid="button-menu" className="md:hidden p-2" onClick={() => setOpen(!open)} aria-label="Menu">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -55,6 +61,10 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link key={n.href} href={n.href} onClick={() => setOpen(false)}
                 className={cn('py-3 font-display text-2xl', active(n.href) ? 'text-clay' : '')}>{n.label}</Link>
             ))}
+            {isLoaded && (isSignedIn ? <button className="py-3 text-left text-clay" onClick={() => signOut({ redirectUrl: baseHome() })}>Sign out</button> : <>
+              <Link href="/sign-in" onClick={() => setOpen(false)} className="py-3">Sign in</Link>
+              <Link href="/sign-up" onClick={() => setOpen(false)} className="py-3 text-clay">Create account</Link>
+            </>)}
           </nav>
         )}
       </header>
@@ -63,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-7xl px-5 py-10 flex flex-col md:flex-row gap-6 md:items-center md:justify-between">
           <div>
             <Logo />
-            <p className="mt-2 text-sm text-muted-foreground max-w-md">Jusoor means "bridges". A talent partner built around people, not pipelines. This is a shared demo release.</p>
+            <p className="mt-2 text-sm text-muted-foreground max-w-md">Jusoor means "bridges". A talent partner built around people, not pipelines.</p>
           </div>
           <div className="flex gap-5 text-sm text-muted-foreground">
             {NAV.map((n) => <Link key={n.href} href={n.href} className="hover:text-foreground">{n.label}</Link>)}
@@ -72,4 +82,8 @@ export function Shell({ children }: { children: ReactNode }) {
       </footer>
     </div>
   );
+}
+
+function baseHome() {
+  return import.meta.env.BASE_URL || '/';
 }

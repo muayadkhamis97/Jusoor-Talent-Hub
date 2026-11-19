@@ -2,8 +2,10 @@ import { Link } from 'wouter';
 import { ArrowUpRight, Compass, Handshake, Route as RouteIcon, Users } from 'lucide-react';
 import { useGetSummary, getGetSummaryQueryKey, useListJobs, getListJobsQueryKey, useListTalents, getListTalentsQueryKey } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { CategoryTag, DemoNotice, Monogram } from '@/components/bits';
+import { CategoryTag, Monogram } from '@/components/bits';
 import { CATEGORIES, POLL } from '@/lib/jusoor';
+import { useAuth } from '@clerk/react';
+import { useAccount } from '@/lib/auth';
 
 const STEPS = [
   { icon: Compass, t: 'We listen first', b: 'Every engagement starts with a conversation about the work itself — the team, the pace, what success looks like at month six.' },
@@ -13,9 +15,11 @@ const STEPS = [
 ];
 
 export default function Home() {
-  const summary = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), refetchInterval: POLL } });
+  const { isSignedIn } = useAuth();
+  const { account } = useAccount();
+  const summary = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), enabled: !!isSignedIn, refetchInterval: POLL } });
   const jobs = useListJobs({ query: { queryKey: getListJobsQueryKey(), refetchInterval: POLL } });
-  const talents = useListTalents({ query: { queryKey: getListTalentsQueryKey(), refetchInterval: POLL } });
+  const talents = useListTalents({ query: { queryKey: getListTalentsQueryKey(), enabled: !!isSignedIn, refetchInterval: POLL } });
   const open = (jobs.data ?? []).filter((j) => j.status === 'Open').slice(0, 4);
   const people = (talents.data ?? []).slice(0, 6);
 
@@ -33,8 +37,8 @@ export default function Home() {
               We connect ambitious professionals with employers who will help them grow — and keep the whole journey visible, from first introduction to signed offer.
             </p>
             <div className="rise mt-9 flex flex-wrap gap-3" style={{ animationDelay: '240ms' }}>
-              <Link href="/talent" data-testid="link-hero-talent" className="group inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5 hover:shadow-lg">
-                Meet the talent <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <Link href={isSignedIn ? '/talent' : '/sign-up'} data-testid="link-hero-talent" className="group inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5 hover:shadow-lg">
+                {isSignedIn ? account?.role === 'talent' ? 'View your profile' : 'Meet the talent' : 'Join Jusoor'} <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </Link>
               <Link href="/jobs" data-testid="link-hero-jobs" className="inline-flex items-center gap-2 rounded-full border border-ink/20 bg-card/60 px-6 py-3 transition hover:bg-card hover:-translate-y-0.5">
                 Browse openings
@@ -46,8 +50,8 @@ export default function Home() {
               <img src={`${import.meta.env.BASE_URL}hero-bridge.jpg`} alt="Illustration of two people crossing a stone bridge at golden hour" className="h-full w-full object-cover" />
             </div>
             <div className="absolute -bottom-6 -left-4 md:-left-10 rounded-2xl border bg-card/95 p-4 shadow-lg backdrop-blur w-60">
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Live in this demo</p>
-              {summary.isLoading ? <Skeleton className="mt-2 h-8 w-32" /> : summary.data ? (
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{isSignedIn ? 'Your Jusoor activity' : 'Built around people'}</p>
+              {!isSignedIn ? <Link href="/sign-up" className="mt-2 inline-flex text-sm text-clay underline">Create your account</Link> : summary.isLoading ? <Skeleton className="mt-2 h-8 w-32" /> : summary.data ? (
                 <div className="mt-2 flex gap-5">
                   <div><p className="font-display text-3xl" data-testid="text-hero-talents">{summary.data.talents}</p><p className="text-xs text-muted-foreground">profiles</p></div>
                   <div><p className="font-display text-3xl" data-testid="text-hero-openjobs">{summary.data.openJobs}</p><p className="text-xs text-muted-foreground">open roles</p></div>
@@ -123,7 +127,7 @@ export default function Home() {
         </div>
         <div className="mt-10 divide-y border-y">
           {jobs.isLoading && [0, 1, 2].map((i) => <div key={i} className="py-6"><Skeleton className="h-6 w-1/2" /></div>)}
-          {!jobs.isLoading && open.length === 0 && <p className="py-10 text-muted-foreground">No open roles in the demo right now. <Link href="/jobs" className="text-clay underline">Post one</Link>.</p>}
+          {!jobs.isLoading && open.length === 0 && <p className="py-10 text-muted-foreground">No open roles right now. <Link href="/jobs" className="text-clay underline">Explore openings</Link>.</p>}
           {open.map((j) => (
             <Link key={j.id} href={`/jobs/${j.id}`} data-testid={`link-home-job-${j.id}`} className="group flex flex-col gap-2 py-6 md:flex-row md:items-center md:gap-8">
               <span className="font-display text-2xl md:text-3xl font-light md:w-1/2 transition group-hover:text-clay group-hover:translate-x-1">{j.title}</span>
@@ -135,13 +139,13 @@ export default function Home() {
       </section>
 
       {/* People */}
-      <section className="mx-auto max-w-7xl px-5">
+      {isSignedIn && <section className="mx-auto max-w-7xl px-5">
         <div className="rounded-[2.5rem] bg-ink text-sand p-8 md:p-14">
           <div className="grid gap-10 md:grid-cols-2 md:items-center">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-saffron">In the directory</p>
               <h2 className="mt-3 text-4xl md:text-5xl font-light leading-tight">People with somewhere <em className="text-saffron">to go.</em></h2>
-              <p className="mt-5 text-sand/70 max-w-md">Example profiles in this shared demo. Add your own sample profile to see how a match moves through the workspace.</p>
+              <p className="mt-5 text-sand/70 max-w-md">Explore professionals who have chosen to share their experience with the Jusoor community.</p>
               <Link href="/talent" className="mt-8 inline-flex rounded-full bg-saffron px-6 py-3 text-ink font-medium transition hover:-translate-y-0.5">Open the directory</Link>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -156,9 +160,7 @@ export default function Home() {
             </div>
           </div>
         </div>
-      </section>
-
-      <section className="mx-auto max-w-3xl px-5 pt-20"><DemoNotice /></section>
+      </section>}
     </div>
   );
 }

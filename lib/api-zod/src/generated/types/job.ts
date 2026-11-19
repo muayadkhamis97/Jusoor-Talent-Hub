@@ -11,4 +11,5 @@ export type Job = JobInput & {
   id: number;
   createdAt: string;
   applicationCount: number;
+  isOwner?: boolean;
 };

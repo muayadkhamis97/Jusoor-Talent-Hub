@@ -18,4 +18,6 @@ export interface Application {
   jobTitle: string;
   company: string;
   createdAt: string;
+  isOwner?: boolean;
+  canManage?: boolean;
 }

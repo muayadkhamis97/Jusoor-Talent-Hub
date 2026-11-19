@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react';
-import { AlertTriangle, RotateCw, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, RotateCw } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -22,17 +22,6 @@ export function Monogram({ name, size = 'md', className }: { name: string; size?
 
 export function CategoryTag({ c }: { c: string }) {
   return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-wide', CATEGORY_TONE[c] ?? 'bg-muted')}>{c}</span>;
-}
-
-export function DemoNotice({ compact }: { compact?: boolean }) {
-  return (
-    <div data-testid="notice-demo" className={cn('flex items-start gap-3 rounded-xl border border-dashed border-clay/40 bg-accent/50 text-sm', compact ? 'p-3' : 'p-4')}>
-      <ShieldAlert className="h-4 w-4 mt-0.5 text-clay shrink-0" />
-      <p className="text-foreground/80">
-        <strong className="font-semibold">Shared demo workspace.</strong> Everything here is visible to and editable by anyone. Records are examples — please don't enter real personal or private information.
-      </p>
-    </div>
-  );
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {

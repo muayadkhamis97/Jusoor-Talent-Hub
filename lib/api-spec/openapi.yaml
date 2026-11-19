@@ -11,6 +11,30 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /me:
+    get:
+      operationId: getCurrentAccount
+      responses:
+        "200":
+          description: Current account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "404": { description: Choose an account type }
+    post:
+      operationId: createCurrentAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountInput" }
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+        "409": { description: Account already configured }
   /talents:
     get:
       operationId: listTalents
@@ -190,6 +214,7 @@ components:
           properties:
             id: { type: integer }
             createdAt: { type: string }
+            isOwner: { type: boolean }
     JobInput:
       type: object
       required: [title, company, location, type, category, salary, description, status]
@@ -211,11 +236,11 @@ components:
             id: { type: integer }
             createdAt: { type: string }
             applicationCount: { type: integer }
+            isOwner: { type: boolean }
     ApplicationInput:
       type: object
-      required: [talentId, jobId, notes]
+      required: [jobId, notes]
       properties:
-        talentId: { type: integer }
         jobId: { type: integer }
         notes: { type: string, maxLength: 3000 }
     ApplicationUpdate:
@@ -238,6 +263,19 @@ components:
         jobTitle: { type: string }
         company: { type: string }
         createdAt: { type: string }
+        isOwner: { type: boolean }
+        canManage: { type: boolean }
+    AccountInput:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [talent, employer] }
+    Account:
+      type: object
+      required: [userId, role]
+      properties:
+        userId: { type: string }
+        role: { type: string, enum: [talent, employer] }
     Summary:
       type: object
       required: [talents, openJobs, applications, hired, stages, categories]

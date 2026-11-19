@@ -6,6 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './account';
+export * from './accountInput';
+export * from './accountInputRole';
+export * from './accountRole';
 export * from './activity';
 export * from './application';
 export * from './applicationInput';

@@ -2,17 +2,21 @@ import { useMemo, useState } from 'react';
 import { Link } from 'wouter';
 import { MapPin, Plus, Search } from 'lucide-react';
 import { useListTalents, getListTalentsQueryKey } from '@workspace/api-client-react';
-import { CardSkeletons, CategoryTag, DemoNotice, EmptyState, ErrorState, Monogram, PageHead } from '@/components/bits';
+import { CardSkeletons, CategoryTag, EmptyState, ErrorState, Monogram, PageHead } from '@/components/bits';
 import { TalentDialog } from '@/components/forms';
 import { AVAIL_DOT, AVAILABILITY, CATEGORIES, POLL, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/lib/auth';
 
 export default function TalentPage() {
+  const { account } = useAccount();
   const { data, isLoading, error, refetch } = useListTalents({ query: { queryKey: getListTalentsQueryKey(), refetchInterval: POLL } });
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('All');
   const [avail, setAvail] = useState('All');
   const [open, setOpen] = useState(false);
+  const canAdd = account?.role === 'talent' && !data?.some((t) => t.isOwner);
+  const ownProfile = data?.find((t) => t.isOwner);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -25,9 +29,10 @@ export default function TalentPage() {
   return (
     <div className="mx-auto max-w-7xl px-5 py-12 md:py-16 space-y-10">
       <PageHead eyebrow="Talent directory" title={<>Professionals, <em className="text-clay">ready to cross.</em></>}>
-        <button data-testid="button-add-talent" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
+        {canAdd && <button data-testid="button-add-talent" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md">
           <Plus className="h-4 w-4" /> Add profile
-        </button>
+        </button>}
+        {ownProfile && <Link href={`/talent/${ownProfile.id}`} className="rounded-full border px-5 py-2.5 text-sm">View your profile</Link>}
       </PageHead>
 
       <div className="space-y-4 rise" style={{ animationDelay: '100ms' }}>
@@ -53,9 +58,9 @@ export default function TalentPage() {
       {isLoading ? <CardSkeletons /> : error ? <ErrorState message={errMsg(error)} onRetry={() => refetch()} /> :
         list.length === 0 ? (
           <EmptyState title={data?.length ? 'No one matches that yet' : 'The directory is empty'}
-            body={data?.length ? 'Try a broader search or clear the filters.' : 'Add the first example profile to get the shared demo started.'}
+            body={data?.length ? 'Try a broader search or clear the filters.' : 'Profiles appear here when talent members choose to join Jusoor.'}
             action={data?.length ? <button onClick={() => { setQ(''); setCat('All'); setAvail('All'); }} className="rounded-full border px-4 py-2 text-sm">Clear filters</button>
-              : <button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Add profile</button>} />
+              : canAdd ? <button onClick={() => setOpen(true)} className="rounded-full bg-clay px-5 py-2 text-sm text-primary-foreground">Create your profile</button> : undefined} />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((t, i) => (
@@ -84,7 +89,6 @@ export default function TalentPage() {
             ))}
           </div>
         )}
-      <DemoNotice />
       <TalentDialog open={open} onOpenChange={setOpen} />
     </div>
   );

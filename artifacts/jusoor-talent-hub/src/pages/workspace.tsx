@@ -7,13 +7,15 @@ import {
 } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { ConfirmDelete, DemoNotice, EmptyState, ErrorState, Monogram, PageHead } from '@/components/bits';
+import { ConfirmDelete, EmptyState, ErrorState, Monogram, PageHead } from '@/components/bits';
 import { Field, fieldCls } from '@/components/forms';
 import { POLL, STAGES, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/lib/auth';
 
 export default function Workspace() {
+  const { account } = useAccount();
   const summary = useGetSummary({ query: { queryKey: getGetSummaryQueryKey(), refetchInterval: POLL } });
   const activity = useListActivity({ query: { queryKey: getListActivityQueryKey(), refetchInterval: POLL } });
   const apps = useListApplications({ query: { queryKey: getListApplicationsQueryKey(), refetchInterval: POLL } });
@@ -32,8 +34,7 @@ export default function Workspace() {
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-12 md:py-16 space-y-10">
-      <PageHead eyebrow="Recruitment workspace" title={<>Where every <em className="text-clay">match</em> stands.</>} />
-      <DemoNotice compact />
+      <PageHead eyebrow={account?.role === 'talent' ? 'Talent workspace' : 'Recruitment workspace'} title={account?.role === 'talent' ? <>Your next <em className="text-clay">move.</em></> : <>Where every <em className="text-clay">match</em> stands.</>} />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-2xl border bg-border rise">
@@ -172,20 +173,20 @@ function ApplicationEditor({ app, onClose }: { app: Application; onClose: () => 
           <Link href={`/talent/${app.talentId}`} className="text-clay underline">View profile</Link>
           <Link href={`/jobs/${app.jobId}`} className="text-clay underline">View opening</Link>
         </div>
-        <Field label="Stage">
+        {app.canManage ? <Field label="Stage">
           <div className="grid grid-cols-3 gap-2">
             {STAGES.map((st) => (
               <button key={st} type="button" data-testid={`stage-${st}`} onClick={() => setV({ ...v, stage: st })}
                 className={cn('rounded-xl border px-2 py-2 text-xs transition', v.stage === st ? cn(STAGE_TONE[st], 'border-transparent ring-2 ring-clay/40') : 'hover:bg-muted')}>{st}</button>
             ))}
           </div>
-        </Field>
-        <Field label="Notes" hint={`${v.notes.length}/3000`}>
+        </Field> : <div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Application stage</p><p className={cn('mt-2 inline-block rounded-full px-3 py-1 text-sm', STAGE_TONE[app.stage])}>{app.stage}</p></div>}
+        {app.canManage && <Field label="Notes" hint={`${v.notes.length}/3000`}>
           <textarea data-testid="input-app-notes" rows={7} maxLength={3000} className={fieldCls} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} placeholder="Interview feedback, next steps…" />
-        </Field>
-        <p className="text-xs text-muted-foreground">Submitted {ago(app.createdAt)}. Notes are visible to everyone in this shared demo.</p>
+        </Field>}
+        <p className="text-xs text-muted-foreground">Submitted {ago(app.createdAt)}. Employer notes remain private to the opening owner.</p>
         <div className="flex gap-2">
-          <button data-testid="button-save-application" disabled={!dirty || update.isPending} onClick={save} className="flex-1 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition disabled:opacity-50">{update.isPending ? 'Saving…' : 'Save changes'}</button>
+          {app.canManage && <button data-testid="button-save-application" disabled={!dirty || update.isPending} onClick={save} className="flex-1 rounded-full bg-clay px-5 py-2.5 text-sm font-medium text-primary-foreground transition disabled:opacity-50">{update.isPending ? 'Saving…' : 'Save changes'}</button>}
           <button data-testid="button-delete-application" onClick={() => setConfirm(true)} className="rounded-full border border-destructive/30 px-4 text-destructive hover:bg-destructive/10" aria-label="Delete application"><Trash2 className="h-4 w-4" /></button>
         </div>
       </div>

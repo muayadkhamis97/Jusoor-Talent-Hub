@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, timestamp, unique } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, timestamp, unique, boolean } from "drizzle-orm/pg-core";
 import { talentsTable } from "./talents";
 import { jobsTable } from "./jobs";
 export const applicationsTable = pgTable("jusoor_applications", {
@@ -7,5 +7,6 @@ export const applicationsTable = pgTable("jusoor_applications", {
   jobId: integer("job_id").notNull().references(() => jobsTable.id, { onDelete: "cascade" }),
   stage: text("stage").notNull().default("Applied"),
   notes: text("notes").notNull().default(""),
+  isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [unique().on(t.talentId, t.jobId)]);

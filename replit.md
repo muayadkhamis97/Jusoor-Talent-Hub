@@ -31,8 +31,10 @@ _Populate as you build — non-obvious choices a reader couldn't infer from the 
 ## Product
 
 - Public agency website, talent directory, jobs, and a recruitment workspace.
-- First release is a shared demonstration with example records, not a private recruitment system. Do not enter personal or confidential candidate information.
-- Authentication and role-based employer/recruiter access must be added before using this for private hiring data.
+- Clerk sign-in with separate talent and employer accounts; the account type is chosen once during setup.
+- Public visitors can browse openings. Signed-in employers can browse talent profiles and manage only their own openings and applications.
+- Talent accounts can manage their own profile, apply to openings, and track their application stages; employer notes are visible only to the opening owner.
+- Existing example rows are retained in the database but hidden from the app and excluded from counts.
 
 ## User preferences
 

@@ -8,6 +8,22 @@
 import * as zod from 'zod';
 
 
+export const GetCurrentAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.enum(['talent', 'employer'])
+})
+
+
+export const CreateCurrentAccountBody = zod.object({
+  "role": zod.enum(['talent', 'employer'])
+})
+
+export const CreateCurrentAccountResponse = zod.object({
+  "userId": zod.string(),
+  "role": zod.enum(['talent', 'employer'])
+})
+
+
 export const listTalentsResponseOneNameMax = 120;
 
 export const listTalentsResponseOneRoleMax = 120;
@@ -34,7 +50,8 @@ export const ListTalentsResponseItem = zod.object({
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
   "id": zod.number().int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional()
 }))
 export const ListTalentsResponse = zod.array(ListTalentsResponseItem)
 
@@ -91,7 +108,8 @@ export const CreateTalentResponse = zod.object({
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
   "id": zod.number().int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional()
 }))
 
 
@@ -151,7 +169,8 @@ export const UpdateTalentResponse = zod.object({
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
   "id": zod.number().int(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional()
 }))
 
 
@@ -186,7 +205,8 @@ export const ListJobsResponseItem = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int()
+  "applicationCount": zod.number().int(),
+  "isOwner": zod.boolean().optional()
 }))
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
@@ -238,7 +258,8 @@ export const CreateJobResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int()
+  "applicationCount": zod.number().int(),
+  "isOwner": zod.boolean().optional()
 }))
 
 
@@ -293,7 +314,8 @@ export const UpdateJobResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int()
+  "applicationCount": zod.number().int(),
+  "isOwner": zod.boolean().optional()
 }))
 
 
@@ -314,7 +336,9 @@ export const ListApplicationsResponseItem = zod.object({
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional(),
+  "canManage": zod.boolean().optional()
 })
 export const ListApplicationsResponse = zod.array(ListApplicationsResponseItem)
 
@@ -324,7 +348,6 @@ export const createApplicationBodyNotesMax = 3000;
 
 
 export const CreateApplicationBody = zod.object({
-  "talentId": zod.number().int(),
   "jobId": zod.number().int(),
   "notes": zod.string().max(createApplicationBodyNotesMax)
 })
@@ -339,7 +362,9 @@ export const CreateApplicationResponse = zod.object({
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional(),
+  "canManage": zod.boolean().optional()
 })
 
 
@@ -366,7 +391,9 @@ export const UpdateApplicationResponse = zod.object({
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
   "company": zod.string(),
-  "createdAt": zod.string()
+  "createdAt": zod.string(),
+  "isOwner": zod.boolean().optional(),
+  "canManage": zod.boolean().optional()
 })
 
 

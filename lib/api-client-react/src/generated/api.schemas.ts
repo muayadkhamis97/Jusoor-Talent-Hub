@@ -57,6 +57,7 @@ export interface TalentInput {
 export type Talent = TalentInput & {
   id: number;
   createdAt: string;
+  isOwner?: boolean;
 };
 
 export type JobInputType = typeof JobInputType[keyof typeof JobInputType];
@@ -119,10 +120,10 @@ export type Job = JobInput & {
   id: number;
   createdAt: string;
   applicationCount: number;
+  isOwner?: boolean;
 };
 
 export interface ApplicationInput {
-  talentId: number;
   jobId: number;
   /** @maxLength 3000 */
   notes: string;
@@ -169,6 +170,33 @@ export interface Application {
   jobTitle: string;
   company: string;
   createdAt: string;
+  isOwner?: boolean;
+  canManage?: boolean;
+}
+
+export type AccountInputRole = typeof AccountInputRole[keyof typeof AccountInputRole];
+
+
+export const AccountInputRole = {
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface AccountInput {
+  role: AccountInputRole;
+}
+
+export type AccountRole = typeof AccountRole[keyof typeof AccountRole];
+
+
+export const AccountRole = {
+  talent: 'talent',
+  employer: 'employer',
+} as const;
+
+export interface Account {
+  userId: string;
+  role: AccountRole;
 }
 
 export interface Count {

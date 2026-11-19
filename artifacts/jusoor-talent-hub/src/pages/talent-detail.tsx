@@ -8,8 +8,10 @@ import { TalentDialog } from '@/components/forms';
 import { AVAIL_DOT, POLL, STAGE_TONE, ago, errMsg, useInvalidateAll } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useAccount } from '@/lib/auth';
 
 export default function TalentDetail() {
+  const { account } = useAccount();
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [, nav] = useLocation();
@@ -26,7 +28,7 @@ export default function TalentDetail() {
 
   if (talents.isLoading) return <div className="mx-auto max-w-5xl px-5 py-16 space-y-4"><Skeleton className="h-24 w-24 rounded-full" /><Skeleton className="h-10 w-1/2" /><Skeleton className="h-32 w-full" /></div>;
   if (talents.error) return <div className="mx-auto max-w-5xl px-5 py-16"><ErrorState message={errMsg(talents.error)} onRetry={() => talents.refetch()} /></div>;
-  if (!t) return <div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Profile not found" body="It may have been removed from the shared demo." action={<Link href="/talent" className="rounded-full border px-4 py-2 text-sm">Back to directory</Link>} /></div>;
+  if (!t) return <div className="mx-auto max-w-5xl px-5 py-16"><EmptyState title="Profile not found" body="This profile may have been removed." action={<Link href="/talent" className="rounded-full border px-4 py-2 text-sm">Back to directory</Link>} /></div>;
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 md:py-14">
@@ -35,7 +37,7 @@ export default function TalentDetail() {
         <div className="flex flex-col gap-6 md:flex-row md:items-start">
           <Monogram name={t.name} size="lg" />
           <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-2"><CategoryTag c={t.category} /><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground border rounded-full px-2 py-0.5">Demo record</span></div>
+            <div className="flex flex-wrap items-center gap-2"><CategoryTag c={t.category} /></div>
             <h1 className="mt-3 text-4xl md:text-5xl font-light tracking-tight" data-testid="text-talent-name">{t.name}</h1>
             <p className="mt-1 text-lg text-foreground/75">{t.role}</p>
             <div className="mt-3 flex flex-wrap gap-4 text-sm text-muted-foreground">
@@ -44,10 +46,10 @@ export default function TalentDetail() {
               <span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[t.availability])} />{t.availability}</span>
             </div>
           </div>
-          <div className="flex gap-2">
+          {t.isOwner && account?.role === 'talent' && <div className="flex gap-2">
             <button data-testid="button-edit-talent" onClick={() => setEdit(true)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-muted transition"><Pencil className="h-3.5 w-3.5" /> Edit</button>
             <button data-testid="button-delete-talent" onClick={() => setConfirm(true)} className="inline-flex items-center gap-2 rounded-full border border-destructive/30 px-4 py-2 text-sm text-destructive hover:bg-destructive/10 transition"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
-          </div>
+          </div>}
         </div>
         <div className="mt-10 grid gap-10 md:grid-cols-[1.4fr_1fr]">
           <div>
@@ -67,7 +69,7 @@ export default function TalentDetail() {
         <h2 className="text-2xl font-light">Applications <span className="font-mono text-sm text-muted-foreground">({mine.length})</span></h2>
         <div className="mt-4 space-y-2">
           {apps.isLoading ? <Skeleton className="h-16 w-full" /> : mine.length === 0 ? (
-            <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">Not put forward for any opening yet. <Link href="/jobs" className="text-clay underline">Browse openings</Link> to apply.</p>
+            <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">No applications to show here yet. <Link href="/jobs" className="text-clay underline">Browse openings</Link>.</p>
           ) : mine.map((a) => (
             <Link key={a.id} href={`/jobs/${a.jobId}`} className="flex items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3 hover:border-clay/40 transition">
               <div className="min-w-0"><p className="font-medium truncate">{a.jobTitle}</p><p className="text-xs text-muted-foreground">{a.company} · {ago(a.createdAt)}</p></div>
@@ -77,9 +79,9 @@ export default function TalentDetail() {
         </div>
       </section>
 
-      <TalentDialog open={edit} onOpenChange={setEdit} talent={t} />
-      <ConfirmDelete open={confirm} onOpenChange={setConfirm} title={`Delete ${t.name}?`}
-        description={<><p>This removes the profile from the shared directory for everyone.</p>{mine.length > 0 && <p className="font-medium text-destructive">{mine.length} related application{mine.length > 1 ? 's' : ''} will also be deleted.</p>}<p>This cannot be undone.</p></>}
+      {t.isOwner && <TalentDialog open={edit} onOpenChange={setEdit} talent={t} />}
+      {t.isOwner && <ConfirmDelete open={confirm} onOpenChange={setConfirm} title={`Delete ${t.name}?`}
+        description={<><p>This removes your profile from the directory.</p>{mine.length > 0 && <p className="font-medium text-destructive">{mine.length} related application{mine.length > 1 ? 's' : ''} will also be deleted.</p>}<p>This cannot be undone.</p></>}
         onConfirm={async () => {
           try {
             await del.mutateAsync({ id: t.id });
@@ -87,7 +89,7 @@ export default function TalentDetail() {
             toast({ title: 'Profile deleted', description: `${t.name} was removed.` });
             nav('/talent');
           } catch (e) { toast({ title: 'Could not delete', description: errMsg(e), variant: 'destructive' }); throw e; }
-        }} />
+        }} />}
     </div>
   );
 }

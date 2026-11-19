@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { AVAILABILITY, CATEGORIES, JOB_TYPES, errMsg, useInvalidateAll } from '@/lib/jusoor';
-import { DemoNotice, Monogram } from '@/components/bits';
+import { Monogram } from '@/components/bits';
+import { useAccount } from '@/lib/auth';
 
 export const fieldCls = 'w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm outline-none transition focus:border-clay focus:ring-2 focus:ring-clay/20';
 
@@ -86,9 +87,8 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-light">{talent ? 'Edit profile' : 'Add a talent profile'}</DialogTitle>
-          <DialogDescription>Profiles appear in the shared directory immediately.</DialogDescription>
+          <DialogDescription>Your name, experience, and skills will appear to signed-in employer accounts.</DialogDescription>
         </DialogHeader>
-        <DemoNotice compact />
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" error={errs.name}><input data-testid="input-name" maxLength={120} className={fieldCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Example: Layla Haddad" /></Field>
           <Field label="Role" error={errs.role}><input data-testid="input-role" maxLength={120} className={fieldCls} value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })} placeholder="Senior product designer" /></Field>
@@ -175,9 +175,8 @@ export function JobDialog({ open, onOpenChange, job, onSaved }: { open: boolean;
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-light">{job ? 'Edit opening' : 'Post an opening'}</DialogTitle>
-          <DialogDescription>Use example company names — this is a shared demo.</DialogDescription>
+          <DialogDescription>Openings are visible publicly. Only your account can edit or remove your openings.</DialogDescription>
         </DialogHeader>
-        <DemoNotice compact />
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Title" error={errs.title}><input data-testid="input-title" maxLength={150} className={fieldCls} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Lead backend engineer" /></Field>
           <Field label="Company" error={errs.company}><input data-testid="input-company" maxLength={150} className={fieldCls} value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} placeholder="Example Co." /></Field>
@@ -213,6 +212,8 @@ export function JobDialog({ open, onOpenChange, job, onSaved }: { open: boolean;
 
 export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingTalentIds = [] }: { open: boolean; onOpenChange: (o: boolean) => void; job: Job; presetTalentId?: number; existingTalentIds?: number[] }) {
   const { data: talents, isLoading } = useListTalents({ query: { queryKey: getListTalentsQueryKey() } });
+  const { account } = useAccount();
+  const myTalents = (talents ?? []).filter((t) => t.isOwner);
   const [talentId, setTalentId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -224,9 +225,10 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!talentId) return setError('Choose a talent profile to put forward.');
+    const ownTalent = myTalents.find((t) => t.id === talentId);
+    if (account?.role !== 'talent' || !ownTalent) return setError('Create your talent profile before applying.');
     try {
-      await create.mutateAsync({ data: { talentId, jobId: job.id, notes: notes.trim() } });
+      await create.mutateAsync({ data: { jobId: job.id, notes: notes.trim() } });
       await invalidate();
       toast({ title: 'Application submitted', description: `Now tracked in the workspace under "Applied".` });
       onOpenChange(false);
@@ -240,14 +242,14 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="font-display text-3xl font-light">Put someone forward</DialogTitle>
-          <DialogDescription>For <strong>{job.title}</strong> at {job.company}.</DialogDescription>
+        <DialogTitle className="font-display text-3xl font-light">Apply for this opening</DialogTitle>
+          <DialogDescription>Your talent profile will be shared with <strong>{job.company}</strong> for <strong>{job.title}</strong>.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
             {isLoading && <p className="text-sm text-muted-foreground">Loading profiles…</p>}
-            {talents?.length === 0 && <p className="text-sm text-muted-foreground">No talent profiles yet. Add one from the Talent directory first.</p>}
-            {talents?.map((t) => {
+            {myTalents.length === 0 && !isLoading && <p className="text-sm text-muted-foreground">Create your talent profile before applying.</p>}
+            {myTalents.map((t) => {
               const applied = existingTalentIds.includes(t.id);
               return (
                 <button type="button" key={t.id} disabled={applied} data-testid={`option-talent-${t.id}`} onClick={() => { setTalentId(t.id); setError(''); }}
