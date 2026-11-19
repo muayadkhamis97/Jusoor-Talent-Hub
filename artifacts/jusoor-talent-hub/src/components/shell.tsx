@@ -15,13 +15,9 @@ const NAV = [
 
 export function Logo() {
   return (
-    <Link href="/" data-testid="link-home" aria-label="Jusoor Talent Hub" className="group flex items-center gap-3">
-      <img src={`${import.meta.env.BASE_URL}brand/jusoor-mark-color.png`} alt="" aria-hidden="true"
-        className="h-10 w-auto object-contain transition-transform duration-500 group-hover:-translate-y-0.5" />
-      <span className="flex flex-col leading-none">
-        <span className="font-sans text-base font-bold uppercase tracking-[0.13em] text-clay">Jusoor</span>
-        <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Talent Hub</span>
-      </span>
+    <Link href="/" data-testid="link-home" aria-label="Jusoor Talent Hub" className="group flex items-center">
+      <img src={`${import.meta.env.BASE_URL}brand/jusoor-logo-color.png`} alt="Jusoor"
+        className="h-14 w-auto object-contain transition-transform duration-500 group-hover:-translate-y-0.5 md:h-16" />
     </Link>
   );
 }
@@ -37,7 +33,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-[100dvh] flex flex-col">
       <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 md:h-24">
           <Logo />
           <nav className="hidden md:flex items-center gap-1 rounded-full border bg-card/70 p-1">
             {nav.map((n) => (

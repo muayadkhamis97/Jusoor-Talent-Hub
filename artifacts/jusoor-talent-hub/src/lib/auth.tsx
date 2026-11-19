@@ -168,12 +168,8 @@ function WelcomePage() {
 function AuthFrame({ children }: { children: ReactNode }) {
   return <div className="grid min-h-[100dvh] place-items-center bg-background px-5 py-12">
     <div className="w-full max-w-md rounded-3xl border bg-card p-7 shadow-sm sm:p-9">
-      <Link href="/" aria-label="Jusoor Talent Hub" className="inline-flex items-center gap-3">
-        <img src={`${basePath}/brand/jusoor-mark-color.png`} alt="" aria-hidden="true" className="h-12 w-auto object-contain" />
-        <span className="flex flex-col leading-none">
-          <span className="font-sans text-base font-bold uppercase tracking-[0.13em] text-clay">Jusoor</span>
-          <span className="mt-1 font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Talent Hub</span>
-        </span>
+      <Link href="/" aria-label="Jusoor Talent Hub" className="inline-flex items-center">
+        <img src={`${basePath}/brand/jusoor-logo-color.png`} alt="Jusoor" className="h-20 w-auto object-contain" />
       </Link>
       <div className="mt-7">{children}</div>
       <Link href="/" className="mt-7 inline-block text-sm text-muted-foreground underline">Back to Jusoor</Link>
