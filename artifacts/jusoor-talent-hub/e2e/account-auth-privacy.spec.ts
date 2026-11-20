@@ -8,16 +8,28 @@ const candidate = {
   email: `candidate+clerk_test_${runId}@example.com`,
   firstName: `Candidate${runId}`,
 };
+const secondCandidate = {
+  email: `second_candidate+clerk_test_${runId}@example.com`,
+  firstName: `SecondCandidate${runId}`,
+};
 const employer = {
   email: `employer+clerk_test_${runId}@example.com`,
   firstName: `Employer${runId}`,
 };
+const secondEmployer = {
+  email: `second_employer+clerk_test_${runId}@example.com`,
+  firstName: `SecondEmployer${runId}`,
+};
 const password = `JusoorE2E-${runId}-SafePass!`;
 const candidateProfileName = `Candidate profile ${runId}`;
+const secondCandidateProfileName = `Second candidate profile ${runId}`;
 const jobTitle = `Private workspace opening ${runId}`;
+const secondJobTitle = `Second private opening ${runId}`;
 const hiringNote = `INTERNAL-HIRING-NOTE-${runId}`;
 const unsavedHiringDraft = `EMPLOYER-UNSAVED-DRAFT-${runId}`;
-const createdEmails = [candidate.email, employer.email];
+const secondHiringNote = `SECOND-EMPLOYER-INTERNAL-NOTE-${runId}`;
+const secondUnsavedHiringDraft = `SECOND-EMPLOYER-UNSAVED-DRAFT-${runId}`;
+const createdEmails = [candidate.email, secondCandidate.email, employer.email, secondEmployer.email];
 const createdUserIds = new Map<string, string>();
 
 async function fillIfVisible(page: Page, selector: string, value: string) {
@@ -79,6 +91,27 @@ async function enroll(page: Page, role: 'candidate' | 'employer') {
   await page.getByTestId(`option-role-${role}`).click();
   await page.getByTestId('button-confirm-role').click();
   await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+}
+
+async function createJob(page: Page, title: string, company: string) {
+  await page.getByTestId('button-new-job').click();
+  await expect(page.getByTestId('input-title')).toBeVisible();
+  await page.getByTestId('input-title').fill(title);
+  await page.getByTestId('input-company').fill(company);
+  await page.getByTestId('input-job-location').fill('Amman');
+  await page.getByTestId('input-description').fill(`Development-only browser test opening ${runId}.`);
+  await page.getByTestId('button-submit').click();
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+}
+
+async function createTalentProfile(page: Page, name: string) {
+  await page.getByTestId('button-new-profile').click();
+  await expect(page.getByTestId('input-name')).toBeVisible();
+  await page.getByTestId('input-name').fill(name);
+  await page.getByTestId('input-role').fill('Test engineer');
+  await page.getByTestId('input-location').fill('Amman');
+  await page.getByTestId('button-submit').click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
 
 async function signOut(page: Page) {
@@ -240,13 +273,7 @@ test.describe('Clerk browser sign-in and account privacy', () => {
 
       await enroll(page, 'candidate');
       expect((await accountResponse(page)).body.role).toBe('candidate');
-      await page.getByTestId('button-new-profile').click();
-      await expect(page.getByTestId('input-name')).toBeVisible();
-      await page.getByTestId('input-name').fill(candidateProfileName);
-      await page.getByTestId('input-role').fill('Test engineer');
-      await page.getByTestId('input-location').fill('Amman');
-      await page.getByTestId('button-submit').click();
-      await expect(page.getByText(candidateProfileName, { exact: true })).toBeVisible();
+      await createTalentProfile(page, candidateProfileName);
 
       // Candidate-owned profile data must not flash after a different identity signs in.
       await beginSwitchProbe(page, { exceptUserId: candidateUserId }, [candidateProfileName]);
@@ -254,7 +281,7 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       const anonymous = await accountResponse(page);
       expect(anonymous.status).toBe(401);
 
-      // Employer sign-up and role enrollment use a second isolated Clerk identity.
+      // Two employers get separate accounts and create jobs they alone own.
       await signUp(page, employer);
       const employerAccount = await accountResponse(page);
       expect(employerAccount.status).toBe(200);
@@ -266,26 +293,27 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       expect((await accountResponse(page)).body.role).toBe('employer');
       expect(await finishSwitchProbe(page)).toEqual([]);
 
-      await page.getByTestId('button-new-job').click();
-      await expect(page.getByTestId('input-title')).toBeVisible();
-      await page.getByTestId('input-title').fill(jobTitle);
-      await page.getByTestId('input-company').fill(`Test company ${runId}`);
-      await page.getByTestId('input-job-location').fill('Amman');
-      await page.getByTestId('input-description').fill(`Development-only browser test opening ${runId}.`);
-      await page.getByTestId('button-submit').click();
-      await expect(page.getByText(jobTitle, { exact: true })).toBeVisible();
+      await createJob(page, jobTitle, `First test company ${runId}`);
       await signOut(page);
       expect((await accountResponse(page)).status).toBe(401);
 
-      // Candidate sign-in after the employer session must not restore its workspace.
-      await beginSwitchProbe(page, { expectedUserId: candidateUserId }, [jobTitle]);
-      await signIn(page, candidate);
-      await page.goto('/workspace');
-      await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
-      await expect(page.getByText(jobTitle, { exact: true })).toHaveCount(0);
-      await expect(page.getByTestId('button-new-job')).toHaveCount(0);
-      expect(await finishSwitchProbe(page)).toEqual([]);
+      await signUp(page, secondEmployer);
+      const secondEmployerAccount = await accountResponse(page);
+      expect(secondEmployerAccount.status).toBe(200);
+      const secondEmployerUserId = secondEmployerAccount.body.userId as string;
+      expect(secondEmployerUserId).toBeTruthy();
+      expect(secondEmployerUserId).not.toBe(candidateUserId);
+      expect(secondEmployerUserId).not.toBe(employerUserId);
+      createdUserIds.set(secondEmployer.email, secondEmployerUserId);
+      await enroll(page, 'employer');
+      expect((await accountResponse(page)).body.role).toBe('employer');
+      await createJob(page, secondJobTitle, `Second test company ${runId}`);
+      await signOut(page);
+      expect((await accountResponse(page)).status).toBe(401);
 
+      // Each employer receives an application from a different candidate.
+      await beginSwitchProbe(page, { expectedUserId: candidateUserId }, [jobTitle, secondJobTitle]);
+      await signIn(page, candidate);
       await page.goto('/jobs');
       await page.getByRole('link', { name: jobTitle }).click();
       await page.getByTestId('button-apply').click();
@@ -294,16 +322,43 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await page.getByTestId('input-notes').fill(`Candidate cover note ${runId}`);
       await page.getByTestId('button-submit').click();
       await expect(page.getByText('Application sent', { exact: true })).toBeVisible();
+      expect(await finishSwitchProbe(page)).toEqual([]);
       await signOut(page);
 
-      // Re-enter the employer account through the real sign-in form.
+      await signUp(page, secondCandidate);
+      const secondCandidateAccount = await accountResponse(page);
+      expect(secondCandidateAccount.status).toBe(200);
+      const secondCandidateUserId = secondCandidateAccount.body.userId as string;
+      expect(secondCandidateUserId).toBeTruthy();
+      expect(secondCandidateUserId).not.toBe(candidateUserId);
+      createdUserIds.set(secondCandidate.email, secondCandidateUserId);
+      await enroll(page, 'candidate');
+      await createTalentProfile(page, secondCandidateProfileName);
+      await page.goto('/jobs');
+      await page.getByRole('link', { name: secondJobTitle }).click();
+      await page.getByTestId('button-apply').click();
+      await expect(page.getByTestId('input-notes')).toBeVisible();
+      await page.getByTestId(/^option-talent-/).first().click();
+      await page.getByTestId('input-notes').fill(`Second candidate cover note ${runId}`);
+      await page.getByTestId('button-submit').click();
+      await expect(page.getByText('Application sent', { exact: true })).toBeVisible();
+      await signOut(page);
+
+      // Employer one sees only its application and can save private notes.
       await signIn(page, employer);
       await page.goto('/workspace');
       await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+      await expect(page.locator('[data-testid^="row-my-job-"]').filter({ hasText: jobTitle })).toBeVisible();
+      await expect(page.getByText(secondJobTitle, { exact: true })).toHaveCount(0);
 
       const employerApps = page.locator('[data-testid^="card-application-"]');
       await expect(employerApps.first()).toBeVisible();
+      await expect(employerApps).toHaveCount(1);
       const reviewerCard = employerApps.first();
+      await expect(reviewerCard.getByText(jobTitle, { exact: true })).toBeVisible();
+      await expect(reviewerCard.getByText(candidateProfileName, { exact: true })).toBeVisible();
+      await expect(reviewerCard.getByText(secondCandidateProfileName, { exact: true })).toHaveCount(0);
+      await expect(reviewerCard.getByText(secondJobTitle, { exact: true })).toHaveCount(0);
       const notesField = reviewerCard.locator('textarea[data-testid^="input-app-notes-"]');
       await expect(notesField).toBeVisible();
       await notesField.fill(hiringNote);
@@ -314,20 +369,98 @@ test.describe('Clerk browser sign-in and account privacy', () => {
         return { status: response.status, body: await response.json() };
       });
       expect(employerApplicationResponse.status).toBe(200);
-      expect(JSON.stringify(employerApplicationResponse.body)).toContain(hiringNote);
+      expect(employerApplicationResponse.body).toHaveLength(1);
+      expect(employerApplicationResponse.body[0].jobTitle).toBe(jobTitle);
+      expect(employerApplicationResponse.body[0].talentName).toBe(candidateProfileName);
+      expect(employerApplicationResponse.body[0].notes).toBe(hiringNote);
+      expect(JSON.stringify(employerApplicationResponse.body)).not.toContain(secondJobTitle);
+      expect(JSON.stringify(employerApplicationResponse.body)).not.toContain(secondCandidateProfileName);
+      expect(JSON.stringify(employerApplicationResponse.body)).not.toContain(secondHiringNote);
 
-      // Save one private note, leave another unsaved, then verify neither crosses to the candidate.
+      // Leave an unsaved draft, then verify neither saved nor unsaved content crosses employers.
       await notesField.fill(unsavedHiringDraft);
       await signOut(page);
       expect((await accountResponse(page)).status).toBe(401);
-      await beginSwitchProbe(page, { expectedUserId: candidateUserId }, [hiringNote, unsavedHiringDraft]);
+      await beginSwitchProbe(page, { expectedUserId: secondEmployerUserId }, [
+        jobTitle, candidateProfileName, hiringNote, unsavedHiringDraft,
+      ]);
+      await signIn(page, secondEmployer);
+      await page.goto('/workspace');
+      await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+      await expect(page.locator('[data-testid^="row-my-job-"]').filter({ hasText: secondJobTitle })).toBeVisible();
+      await expect(page.getByText(jobTitle, { exact: true })).toHaveCount(0);
+      await expect(page.getByText(hiringNote, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(unsavedHiringDraft, { exact: false })).toHaveCount(0);
+      const secondEmployerApps = page.locator('[data-testid^="card-application-"]');
+      await expect(secondEmployerApps).toHaveCount(1);
+      const secondReviewerCard = secondEmployerApps.first();
+      await expect(secondReviewerCard.getByText(secondJobTitle, { exact: true })).toBeVisible();
+      await expect(secondReviewerCard.getByText(secondCandidateProfileName, { exact: true })).toBeVisible();
+      await expect(secondReviewerCard.getByText(candidateProfileName, { exact: true })).toHaveCount(0);
+      const secondNotesField = secondReviewerCard.locator('textarea[data-testid^="input-app-notes-"]');
+      await expect(secondNotesField).toBeVisible();
+      await expect(secondNotesField).toHaveValue('');
+      const secondEmployerApplicationResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/applications', { cache: 'no-store' });
+        return { status: response.status, body: await response.json() };
+      });
+      expect(secondEmployerApplicationResponse.status).toBe(200);
+      expect(secondEmployerApplicationResponse.body).toHaveLength(1);
+      expect(secondEmployerApplicationResponse.body[0].jobTitle).toBe(secondJobTitle);
+      expect(secondEmployerApplicationResponse.body[0].talentName).toBe(secondCandidateProfileName);
+      expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(jobTitle);
+      expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(candidateProfileName);
+      expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(hiringNote);
+      expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(unsavedHiringDraft);
+      await secondNotesField.fill(secondHiringNote);
+      await secondReviewerCard.getByRole('button', { name: 'Save notes' }).click();
+      await expect(secondReviewerCard.getByTestId(/^status-save-/)).toContainText('Saved');
+      await secondNotesField.fill(secondUnsavedHiringDraft);
+      await signOut(page);
+
+      // Returning to employer one must restore only its saved note, never employer two's state.
+      await beginSwitchProbe(page, { expectedUserId: employerUserId }, [
+        secondJobTitle, secondCandidateProfileName, secondHiringNote, secondUnsavedHiringDraft,
+      ]);
+      await signIn(page, employer);
+      await page.goto('/workspace');
+      await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+      await expect(page.locator('[data-testid^="row-my-job-"]').filter({ hasText: jobTitle })).toBeVisible();
+      await expect(page.getByText(secondJobTitle, { exact: true })).toHaveCount(0);
+      const returningEmployerApps = page.locator('[data-testid^="card-application-"]');
+      await expect(returningEmployerApps).toHaveCount(1);
+      const returningEmployerCard = returningEmployerApps.first();
+      const returningNotesField = returningEmployerCard.locator('textarea[data-testid^="input-app-notes-"]');
+      await expect(returningNotesField).toHaveValue(hiringNote);
+      await expect(page.getByText(unsavedHiringDraft, { exact: false })).toHaveCount(0);
+      const returningEmployerResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/applications', { cache: 'no-store' });
+        return { status: response.status, body: await response.json() };
+      });
+      expect(returningEmployerResponse.status).toBe(200);
+      expect(returningEmployerResponse.body).toHaveLength(1);
+      expect(returningEmployerResponse.body[0].jobTitle).toBe(jobTitle);
+      expect(returningEmployerResponse.body[0].notes).toBe(hiringNote);
+      expect(JSON.stringify(returningEmployerResponse.body)).not.toContain(secondJobTitle);
+      expect(JSON.stringify(returningEmployerResponse.body)).not.toContain(secondHiringNote);
+      expect(JSON.stringify(returningEmployerResponse.body)).not.toContain(secondUnsavedHiringDraft);
+      expect(await finishSwitchProbe(page)).toEqual([]);
+
+      // The first candidate sees only their application, never internal notes or drafts.
+      await signOut(page);
+      await beginSwitchProbe(page, { expectedUserId: candidateUserId }, [
+        hiringNote, unsavedHiringDraft, secondHiringNote, secondUnsavedHiringDraft,
+      ]);
       await signIn(page, candidate);
       await page.goto('/workspace');
       await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
       const candidateApplications = page.locator('[data-testid^="card-application-"]');
-      await expect(candidateApplications.first()).toBeVisible();
+      await expect(candidateApplications).toHaveCount(1);
+      await expect(candidateApplications.first().getByText(jobTitle, { exact: true })).toBeVisible();
       await expect(page.getByText(hiringNote, { exact: false })).toHaveCount(0);
       await expect(page.getByText(unsavedHiringDraft, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(secondHiringNote, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(secondUnsavedHiringDraft, { exact: false })).toHaveCount(0);
       await expect(page.locator('textarea[data-testid^="input-app-notes-"]')).toHaveCount(0);
       await expect(page.getByText('Internal notes · hidden from the candidate', { exact: true })).toHaveCount(0);
       const candidateApplicationResponse = await page.evaluate(async () => {
@@ -335,8 +468,40 @@ test.describe('Clerk browser sign-in and account privacy', () => {
         return { status: response.status, body: await response.json() };
       });
       expect(candidateApplicationResponse.status).toBe(200);
+      expect(candidateApplicationResponse.body).toHaveLength(1);
+      expect(candidateApplicationResponse.body[0].jobTitle).toBe(jobTitle);
       expect(JSON.stringify(candidateApplicationResponse.body)).not.toContain(hiringNote);
       expect(JSON.stringify(candidateApplicationResponse.body)).not.toContain(unsavedHiringDraft);
+      expect(JSON.stringify(candidateApplicationResponse.body)).not.toContain(secondHiringNote);
+      expect(JSON.stringify(candidateApplicationResponse.body)).not.toContain(secondUnsavedHiringDraft);
+      expect(await finishSwitchProbe(page)).toEqual([]);
+
+      await signOut(page);
+      await beginSwitchProbe(page, { expectedUserId: secondCandidateUserId }, [
+        hiringNote, unsavedHiringDraft, secondHiringNote, secondUnsavedHiringDraft,
+      ]);
+      await signIn(page, secondCandidate);
+      await page.goto('/workspace');
+      await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+      const secondCandidateApplications = page.locator('[data-testid^="card-application-"]');
+      await expect(secondCandidateApplications).toHaveCount(1);
+      await expect(secondCandidateApplications.first().getByText(secondJobTitle, { exact: true })).toBeVisible();
+      await expect(page.getByText(hiringNote, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(unsavedHiringDraft, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(secondHiringNote, { exact: false })).toHaveCount(0);
+      await expect(page.getByText(secondUnsavedHiringDraft, { exact: false })).toHaveCount(0);
+      await expect(page.locator('textarea[data-testid^="input-app-notes-"]')).toHaveCount(0);
+      const secondCandidateApplicationResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/applications', { cache: 'no-store' });
+        return { status: response.status, body: await response.json() };
+      });
+      expect(secondCandidateApplicationResponse.status).toBe(200);
+      expect(secondCandidateApplicationResponse.body).toHaveLength(1);
+      expect(secondCandidateApplicationResponse.body[0].jobTitle).toBe(secondJobTitle);
+      expect(JSON.stringify(secondCandidateApplicationResponse.body)).not.toContain(hiringNote);
+      expect(JSON.stringify(secondCandidateApplicationResponse.body)).not.toContain(unsavedHiringDraft);
+      expect(JSON.stringify(secondCandidateApplicationResponse.body)).not.toContain(secondHiringNote);
+      expect(JSON.stringify(secondCandidateApplicationResponse.body)).not.toContain(secondUnsavedHiringDraft);
       expect(await finishSwitchProbe(page)).toEqual([]);
     } finally {
       try {
