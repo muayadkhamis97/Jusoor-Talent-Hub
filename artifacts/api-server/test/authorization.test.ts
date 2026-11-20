@@ -231,6 +231,26 @@ test("only the configured owner can grant or revoke recruiter access with confir
   assert.equal((await api("/summary",ids.accessTarget)).status,403);
   assert.equal((await api("/admin/overview",ids.recruiter)).body.roleChanges.some((change: {targetUserId:string}) => change.targetUserId === ids.accessTarget),true);
 });
+test("role-change history paginates beyond 50 entries and stays owner-only", async () => {
+  await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
+    SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
+  [ids.recruiter,`${prefix}-history`]);
+  for (const who of [ids.legacyAdmin,ids.scopedRecruiter,ids.c1]) {
+    assert.equal((await api("/admin/role-changes",who)).status,403);
+  }
+  assert.equal((await api("/admin/role-changes?page=1&pageSize=51",ids.recruiter)).status,400);
+  const first = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
+  const second = await api("/admin/role-changes?page=2&pageSize=20",ids.recruiter);
+  const third = await api("/admin/role-changes?page=3&pageSize=20",ids.recruiter);
+  assert.equal(first.status,200);
+  assert.equal(first.body.pageSize,20);
+  assert.equal(first.body.roleChanges.length,20);
+  assert.equal(first.body.roleChanges[0].targetUserId,`${prefix}-history-55`);
+  assert.equal(second.body.roleChanges.length,20);
+  assert.equal(third.body.roleChanges.some((change: {targetUserId:string}) => change.targetUserId === `${prefix}-history-1`),true);
+  assert.equal(first.body.totalPages,Math.ceil(first.body.total / 20));
+  assert.equal(first.body.roleChanges.some((change: {targetUserId:string}) => second.body.roleChanges.some((next: {targetUserId:string}) => next.targetUserId === change.targetUserId)),false);
+});
 test("candidates can withdraw owned applications and owners can delete their own records", async () => {
   assert.equal((await api(`/applications/${a1}`,ids.c1,"DELETE")).status, 204);
   assert(!(await api("/applications",ids.e1)).body.some((a: {id:number}) => a.id === a1));

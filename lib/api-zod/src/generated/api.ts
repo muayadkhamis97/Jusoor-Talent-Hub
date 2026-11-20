@@ -37,6 +37,31 @@ export const GetAdminOverviewResponse = zod.object({
 })
 
 
+
+export const getAdminRoleChangesQueryPageSizeMax = 50;
+
+
+
+export const GetAdminRoleChangesQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(1).optional(),
+  "pageSize": zod.coerce.number().int().min(1).max(getAdminRoleChangesQueryPageSizeMax).optional()
+})
+
+export const GetAdminRoleChangesResponse = zod.object({
+  "roleChanges": zod.array(zod.object({
+  "actorUserId": zod.string(),
+  "targetUserId": zod.string(),
+  "fromRole": zod.enum(['admin', 'recruiter', 'talent', 'employer']),
+  "toRole": zod.enum(['recruiter', 'talent', 'employer']),
+  "changedAt": zod.string()
+})),
+  "page": zod.number().int(),
+  "pageSize": zod.number().int(),
+  "total": zod.number().int(),
+  "totalPages": zod.number().int()
+})
+
+
 export const createAdminInviteBodyEmailMax = 320;
 
 

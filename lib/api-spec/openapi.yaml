@@ -22,6 +22,26 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminOverview" }
+  /admin/role-changes:
+    get:
+      operationId: getAdminRoleChanges
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+        - name: pageSize
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: Paginated account role-change history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminRoleChangesPage" }
+        "400": { description: Invalid pagination parameters }
+        "403": { description: Only the configured owner can view role-change history }
   /admin/invites:
     post:
       operationId: createAdminInvite
@@ -327,6 +347,15 @@ components:
         fromRole: { type: string, enum: [admin, recruiter, talent, employer] }
         toRole: { type: string, enum: [recruiter, talent, employer] }
         changedAt: { type: string }
+    AdminRoleChangesPage:
+      type: object
+      required: [roleChanges, page, pageSize, total, totalPages]
+      properties:
+        roleChanges: { type: array, items: { $ref: "#/components/schemas/AdminRoleChange" } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
     LegacyAccountInput:
       type: object
       required: [role]

@@ -4,6 +4,7 @@ import { pool } from "@workspace/db";
 import {
   GetAdminOverviewResponse, CreateAdminInviteBody, CreateAdminInviteResponse,
   DeleteAdminInviteParams, UpdateAdminAccountParams, UpdateAdminAccountBody, UpdateAdminAccountResponse,
+  GetAdminRoleChangesQueryParams, GetAdminRoleChangesResponse,
 } from "@workspace/api-zod";
 import { actorOf, isConfiguredOwner, requireRoles } from "../lib/jusoor-access";
 
@@ -24,6 +25,30 @@ router.get("/overview", async (_req, res) => {
     accounts: accounts.rows, invites: invites.rows,
     roleChanges: roleChanges.rows,
     counts: { talents: talents.rows[0].count, jobs: jobs.rows[0].count, applications: applications.rows[0].count },
+  }));
+});
+router.get("/role-changes", async (req, res) => {
+  const actor = actorOf(res);
+  if (!actor || !isConfiguredOwner(actor.userId)) {
+    res.status(403).json({ error: "Only the configured owner can view role-change history." }); return;
+  }
+  const parsed = GetAdminRoleChangesQueryParams.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid role-change history pagination." }); return; }
+  const requestedPage = parsed.data.page ?? 1;
+  const pageSize = parsed.data.pageSize ?? 20;
+  const count = await pool.query("SELECT count(*)::int AS total FROM jusoor_role_audit");
+  const total = count.rows[0].total as number;
+  const totalPages = Math.ceil(total / pageSize);
+  const page = Math.min(requestedPage, Math.max(totalPages, 1));
+  const changes = await pool.query(`SELECT actor_user_id AS "actorUserId",target_user_id AS "targetUserId",
+    from_role AS "fromRole",to_role AS "toRole",changed_at::text AS "changedAt"
+    FROM jusoor_role_audit ORDER BY changed_at DESC,id DESC LIMIT $1 OFFSET $2`, [pageSize, (page - 1) * pageSize]);
+  res.json(GetAdminRoleChangesResponse.parse({
+    roleChanges: changes.rows,
+    page,
+    pageSize,
+    total,
+    totalPages,
   }));
 });
 router.post("/invites", async (req, res) => {

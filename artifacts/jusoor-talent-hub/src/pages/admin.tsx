@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, Check, MailPlus, UserPlus, Users, X } from 'lucide-react';
+import { BriefcaseBusiness, Check, ChevronLeft, ChevronRight, MailPlus, UserPlus, Users, X } from 'lucide-react';
 import {
+  getGetAdminRoleChangesQueryKey,
   getGetAdminOverviewQueryKey,
   useCreateAdminInvite,
   useDeleteAdminInvite,
+  useGetAdminRoleChanges,
   useGetAdminOverview,
   useUpdateAdminAccount,
 } from '@workspace/api-client-react';
@@ -21,6 +23,7 @@ type Confirmation =
   | { kind: 'account'; userId: string; email: string }
   | { kind: 'role'; userId: string; email: string; from: string; to: MemberRole; isActive: boolean };
 type MemberRole = 'recruiter' | 'talent' | 'employer';
+const ROLE_CHANGES_PAGE_SIZE = 20;
 
 const roleLabel: Record<string, string> = {
   admin: 'Platform admin',
@@ -35,6 +38,11 @@ export default function AdminPage() {
   const { toast } = useToast();
   const { userId } = useAccount();
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), refetchInterval: 30_000 } });
+  const [roleChangesPage, setRoleChangesPage] = useState(1);
+  const roleChanges = useGetAdminRoleChanges(
+    { page: roleChangesPage, pageSize: ROLE_CHANGES_PAGE_SIZE },
+    { query: { queryKey: getGetAdminRoleChangesQueryKey({ page: roleChangesPage, pageSize: ROLE_CHANGES_PAGE_SIZE }), refetchInterval: 30_000 } },
+  );
   const createInvite = useCreateAdminInvite();
   const deleteInvite = useDeleteAdminInvite();
   const updateAccount = useUpdateAdminAccount();
@@ -44,7 +52,12 @@ export default function AdminPage() {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, MemberRole>>({});
 
-  const refresh = async () => queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() });
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getGetAdminRoleChangesQueryKey() }),
+    ]);
+  };
   const submitInvite = async (event: FormEvent) => {
     event.preventDefault();
     try {
@@ -208,12 +221,17 @@ export default function AdminPage() {
         <section className="rounded-2xl border bg-card">
           <div className="border-b p-6">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
-            <h2 className="mt-2 font-display text-2xl">{t('Recent role changes')}</h2>
+            <h2 className="mt-2 font-display text-2xl">{t('Role change history')}</h2>
           </div>
-          {overview.data.roleChanges.length === 0
+          {roleChanges.isLoading
+            ? <p className="p-6 text-sm text-muted-foreground">{t('Loading role changes…')}</p>
+            : roleChanges.isError
+              ? <ErrorState message={errMsg(roleChanges.error)} onRetry={() => void roleChanges.refetch()} />
+              : roleChanges.data?.roleChanges.length === 0
             ? <p className="p-6 text-sm text-muted-foreground">{t('No account role changes have been recorded.')}</p>
-            : <div className="divide-y">
-              {overview.data.roleChanges.map((change, index) => {
+            : roleChanges.data && <>
+              <div className="divide-y">
+              {roleChanges.data.roleChanges.map((change, index) => {
                 const target = overview.data.accounts.find((account) => account.userId === change.targetUserId);
                 const actor = overview.data.accounts.find((account) => account.userId === change.actorUserId);
                 return <div key={`${change.changedAt}-${change.targetUserId}-${index}`} className="flex flex-col gap-1 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -226,7 +244,28 @@ export default function AdminPage() {
                   </p>
                 </div>;
               })}
-            </div>}
+              </div>
+              <div className="flex flex-col gap-3 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-muted-foreground">
+                  {t('Showing')} {roleChanges.data.total === 0 ? 0 : (roleChanges.data.page - 1) * roleChanges.data.pageSize + 1}–{Math.min(roleChanges.data.page * roleChanges.data.pageSize, roleChanges.data.total)} {t('of')} {roleChanges.data.total}
+                </p>
+                {roleChanges.data.totalPages > 1 && <div className="flex items-center gap-2">
+                  <button type="button" aria-label={t('Previous page')} disabled={roleChanges.data.page <= 1}
+                    onClick={() => setRoleChangesPage((page) => Math.max(1, page - 1))}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-full border px-3 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+                    <ChevronLeft className="h-4 w-4" /> {t('Previous')}
+                  </button>
+                  <span aria-live="polite" className="min-w-16 text-center text-xs text-muted-foreground">
+                    {t('Page')} {roleChanges.data.page} {t('of')} {roleChanges.data.totalPages}
+                  </span>
+                  <button type="button" aria-label={t('Next page')} disabled={roleChanges.data.page >= roleChanges.data.totalPages}
+                    onClick={() => setRoleChangesPage((page) => page + 1)}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-full border px-3 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
+                    {t('Next')} <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>}
+              </div>
+            </>}
         </section>
       </>}
 

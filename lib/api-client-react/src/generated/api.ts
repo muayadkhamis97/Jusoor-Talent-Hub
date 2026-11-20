@@ -28,9 +28,11 @@ import type {
   AdminInvite,
   AdminInviteInput,
   AdminOverview,
+  AdminRoleChangesPage,
   Application,
   ApplicationInput,
   ApplicationUpdate,
+  GetAdminRoleChangesParams,
   HealthStatus,
   Job,
   JobInput,
@@ -127,6 +129,84 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminOverviewQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminRoleChangesUrl = (params?: GetAdminRoleChangesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/role-changes?${stringifiedParams}` : `/api/admin/role-changes`
+}
+
+export const getAdminRoleChanges = async (params?: GetAdminRoleChangesParams, options?: Parameters<typeof customFetch>[1]): Promise<AdminRoleChangesPage> => {
+
+  return customFetch<AdminRoleChangesPage>(getGetAdminRoleChangesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminRoleChangesQueryKey = (params?: GetAdminRoleChangesParams,) => {
+    return [
+    `/api/admin/role-changes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminRoleChangesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminRoleChanges>>, TError = ErrorType<void>>(params?: GetAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminRoleChangesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminRoleChanges>>> = ({ signal }) => getAdminRoleChanges(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminRoleChanges>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminRoleChanges>>>
+export type GetAdminRoleChangesQueryError = ErrorType<void>
+
+
+
+export function useGetAdminRoleChanges<TData = Awaited<ReturnType<typeof getAdminRoleChanges>>, TError = ErrorType<void>>(
+ params?: GetAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminRoleChangesQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

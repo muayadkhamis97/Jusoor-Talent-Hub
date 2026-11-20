@@ -107,6 +107,14 @@ export interface AdminOverview {
   counts: AdminOverviewCounts;
 }
 
+export interface AdminRoleChangesPage {
+  roleChanges: AdminRoleChange[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export type LegacyAccountInputRole = typeof LegacyAccountInputRole[keyof typeof LegacyAccountInputRole];
 
 
@@ -360,4 +368,16 @@ export interface Activity {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetAdminRoleChangesParams = {
+/**
+ * @minimum 1
+ */
+page?: number;
+/**
+ * @minimum 1
+ * @maximum 50
+ */
+pageSize?: number;
+};
 
