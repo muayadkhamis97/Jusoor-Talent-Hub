@@ -5,6 +5,7 @@ import {
   GetAdminOverviewResponse, CreateAdminInviteBody, CreateAdminInviteResponse,
   DeleteAdminInviteParams, UpdateAdminAccountParams, UpdateAdminAccountBody, UpdateAdminAccountResponse,
   GetAdminRoleChangesQueryParams, GetAdminRoleChangesResponse,
+  ExportAdminRoleChangesQueryParams,
 } from "@workspace/api-zod";
 import { actorOf, isConfiguredOwner, requireRoles } from "../lib/jusoor-access";
 
@@ -56,6 +57,42 @@ router.get("/role-changes", async (req, res) => {
     total,
     totalPages,
   }));
+});
+router.get("/role-changes/export", async (req, res): Promise<void> => {
+  const actor = actorOf(res);
+  if (!actor || !isConfiguredOwner(actor.userId)) {
+    res.status(403).json({ error: "Only the configured owner can export role-change history." }); return;
+  }
+  const parsed = ExportAdminRoleChangesQueryParams.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid role-change history filters." }); return; }
+  const staffUserId = parsed.data.staffUserId ?? null;
+  const changes = await pool.query(`SELECT audit.actor_user_id AS "actorUserId",
+      COALESCE(actor.email, '') AS "actorEmail",
+      audit.target_user_id AS "targetUserId",
+      COALESCE(target.email, '') AS "targetEmail",
+      audit.from_role AS "fromRole",audit.to_role AS "toRole",
+      to_char(audit.changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "changedAt"
+    FROM jusoor_role_audit audit
+    LEFT JOIN jusoor_users actor ON actor.clerk_user_id=audit.actor_user_id
+    LEFT JOIN jusoor_users target ON target.clerk_user_id=audit.target_user_id
+    WHERE ($1::text IS NULL OR audit.actor_user_id=$1)
+    ORDER BY audit.changed_at DESC,audit.id DESC`, [staffUserId]);
+  const csvCell = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  const rows = [
+    ["Actor User ID", "Actor Email", "Target User ID", "Target Email", "Previous Role", "New Role", "Changed At (UTC)"],
+    ...changes.rows.map((change) => [
+      change.actorUserId as string,
+      change.actorEmail as string,
+      change.targetUserId as string,
+      change.targetEmail as string,
+      change.fromRole as string,
+      change.toRole as string,
+      change.changedAt as string,
+    ]),
+  ];
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="jusoor-role-change-history.csv"');
+  res.send(`\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`);
 });
 router.post("/invites", async (req, res) => {
   const parsed = CreateAdminInviteBody.safeParse(req.body);

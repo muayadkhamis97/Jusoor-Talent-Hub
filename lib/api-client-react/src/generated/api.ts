@@ -32,6 +32,7 @@ import type {
   Application,
   ApplicationInput,
   ApplicationUpdate,
+  ExportAdminRoleChangesParams,
   GetAdminRoleChangesParams,
   HealthStatus,
   Job,
@@ -207,6 +208,87 @@ export function useGetAdminRoleChanges<TData = Awaited<ReturnType<typeof getAdmi
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminRoleChangesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getExportAdminRoleChangesUrl = (params?: ExportAdminRoleChangesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/role-changes/export?${stringifiedParams}` : `/api/admin/role-changes/export`
+}
+
+/**
+ * Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+ */
+export const exportAdminRoleChanges = async (params?: ExportAdminRoleChangesParams, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
+
+  return customFetch<string>(getExportAdminRoleChangesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getExportAdminRoleChangesQueryKey = (params?: ExportAdminRoleChangesParams,) => {
+    return [
+    `/api/admin/role-changes/export`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getExportAdminRoleChangesQueryOptions = <TData = Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError = ErrorType<void>>(params?: ExportAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getExportAdminRoleChangesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof exportAdminRoleChanges>>> = ({ signal }) => exportAdminRoleChanges(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ExportAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<typeof exportAdminRoleChanges>>>
+export type ExportAdminRoleChangesQueryError = ErrorType<void>
+
+
+
+export function useExportAdminRoleChanges<TData = Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError = ErrorType<void>>(
+ params?: ExportAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getExportAdminRoleChangesQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

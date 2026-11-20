@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BriefcaseBusiness, Check, ChevronLeft, ChevronRight, MailPlus, UserPlus, Users, X } from 'lucide-react';
+import { BriefcaseBusiness, Check, ChevronLeft, ChevronRight, Download, MailPlus, UserPlus, Users, X } from 'lucide-react';
 import {
   getGetAdminRoleChangesQueryKey,
   getGetAdminOverviewQueryKey,
@@ -55,6 +55,7 @@ export default function AdminPage() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'recruiter' | 'talent'>('recruiter');
   const [profileOpen, setProfileOpen] = useState(false);
+  const [isExportingRoleChanges, setIsExportingRoleChanges] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, MemberRole>>({});
 
@@ -110,6 +111,42 @@ export default function AdminPage() {
       await refresh();
     } catch (error) {
       toast({ title: t('Could not restore account'), description: t(errMsg(error)), variant: 'destructive' });
+    }
+  };
+
+  const exportRoleChanges = async () => {
+    setIsExportingRoleChanges(true);
+    try {
+      const query = new URLSearchParams();
+      if (roleChangesStaffUserId) query.set('staffUserId', roleChangesStaffUserId);
+      const queryString = query.toString();
+      const response = await fetch(`/api/admin/role-changes/export${queryString ? `?${queryString}` : ''}`, {
+        headers: { Accept: 'text/csv' },
+      });
+      if (!response.ok) {
+        const body = await response.text();
+        let message = body || response.statusText;
+        try {
+          const parsed = JSON.parse(body) as { error?: string };
+          if (parsed.error) message = parsed.error;
+        } catch {
+          // The server may return a plain-text error.
+        }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = 'jusoor-role-change-history.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1_000);
+    } catch (error) {
+      toast({ title: t('Could not download role history'), description: t(errMsg(error)), variant: 'destructive' });
+    } finally {
+      setIsExportingRoleChanges(false);
     }
   };
 
@@ -226,8 +263,23 @@ export default function AdminPage() {
 
         <section className="rounded-2xl border bg-card">
           <div className="border-b p-6">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
-            <h2 className="mt-2 font-display text-2xl">{t('Role change history')}</h2>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
+                <h2 className="mt-2 font-display text-2xl">{t('Role change history')}</h2>
+              </div>
+              {roleChanges.isSuccess && <button
+                type="button"
+                onClick={() => void exportRoleChanges()}
+                disabled={isExportingRoleChanges}
+                className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" />
+                {isExportingRoleChanges
+                  ? t('Preparing download…')
+                  : t(roleChangesStaffUserId ? 'Download filtered history CSV' : 'Download full history CSV')}
+              </button>}
+            </div>
             <label className="mt-5 block max-w-md">
               <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{t('Filter by staff member')}</span>
               <select

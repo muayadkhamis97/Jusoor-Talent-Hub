@@ -64,6 +64,19 @@ export const GetAdminRoleChangesResponse = zod.object({
 })
 
 
+/**
+ * Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+ */
+
+
+
+export const ExportAdminRoleChangesQueryParams = zod.object({
+  "staffUserId": zod.coerce.string().min(1).optional()
+})
+
+export const ExportAdminRoleChangesResponse = zod.unknown()
+
+
 export const createAdminInviteBodyEmailMax = 320;
 
 

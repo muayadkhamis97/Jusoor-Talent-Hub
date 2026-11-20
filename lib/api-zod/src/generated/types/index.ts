@@ -31,6 +31,7 @@ export * from './applicationStage';
 export * from './applicationUpdate';
 export * from './applicationUpdateStage';
 export * from './count';
+export * from './exportAdminRoleChangesParams';
 export * from './getAdminRoleChangesParams';
 export * from './healthStatus';
 export * from './job';

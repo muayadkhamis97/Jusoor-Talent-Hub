@@ -385,3 +385,10 @@ pageSize?: number;
 staffUserId?: string;
 };
 
+export type ExportAdminRoleChangesParams = {
+/**
+ * @minLength 1
+ */
+staffUserId?: string;
+};
+

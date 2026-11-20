@@ -46,6 +46,26 @@ paths:
               schema: { $ref: "#/components/schemas/AdminRoleChangesPage" }
         "400": { description: Invalid role-change history filters }
         "403": { description: Only the configured owner can view role-change history }
+  /admin/role-changes/export:
+    get:
+      operationId: exportAdminRoleChanges
+      description: Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+      parameters:
+        - name: staffUserId
+          in: query
+          required: false
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: Complete role-change history as a CSV file
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { description: Invalid role-change history filters }
+        "403": { description: Only the configured owner can export role-change history }
   /admin/invites:
     post:
       operationId: createAdminInvite

@@ -28,6 +28,12 @@ async function api(path: string, who?: string, method = "GET", data?: unknown) {
   });
   return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
 }
+async function apiText(path: string, who?: string) {
+  const response = await fetch(`${base}${path}`, {
+    headers: { ...(who ? { "x-test-identity": who } : {}) },
+  });
+  return { status: response.status, headers: response.headers, body: await response.text() };
+}
 before(async () => {
   process.env.JUSOOR_OWNER_USER_ID = ids.recruiter;
   for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"]]) {
@@ -233,16 +239,18 @@ test("only the configured owner can grant or revoke recruiter access with confir
 });
 test("role-change history paginates beyond 50 entries and stays owner-only", async () => {
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
-    SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
-  [ids.scopedRecruiter,`${prefix}-filtered-history`]);
+    SELECT $1,CASE WHEN n=55 THEN $3 ELSE $2 || '-' || n::text END,'talent','recruiter' FROM generate_series(1,55) n`,
+  [ids.scopedRecruiter,`${prefix}-filtered-history`,ids.accessTarget]);
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
     SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
   [ids.recruiter,`${prefix}-history`]);
   for (const who of [ids.legacyAdmin,ids.scopedRecruiter,ids.c1]) {
     assert.equal((await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
+    assert.equal((await apiText(`/admin/role-changes/export?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
   }
   assert.equal((await api("/admin/role-changes?page=1&pageSize=51",ids.recruiter)).status,400);
   assert.equal((await api("/admin/role-changes?staffUserId=",ids.recruiter)).status,400);
+  assert.equal((await apiText("/admin/role-changes/export?staffUserId=",ids.recruiter)).status,400);
   const first = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
   const second = await api("/admin/role-changes?page=2&pageSize=20",ids.recruiter);
   const third = await api("/admin/role-changes?page=3&pageSize=20",ids.recruiter);
@@ -260,6 +268,21 @@ test("role-change history paginates beyond 50 entries and stays owner-only", asy
   assert.equal(filteredFirst.body.totalPages,3);
   assert.equal(filteredFirst.body.roleChanges.length,20);
   assert(filteredFirst.body.roleChanges.every((change: {actorUserId:string}) => change.actorUserId === ids.scopedRecruiter));
+  await pool.query("UPDATE jusoor_users SET email=$1 WHERE clerk_user_id=$2", ['scope,"owner"@example.invalid',ids.scopedRecruiter]);
+  await pool.query("UPDATE jusoor_users SET email=$1 WHERE clerk_user_id=$2", ['changed-member@example.invalid',ids.accessTarget]);
+  const exportResult = await apiText(`/admin/role-changes/export?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,ids.recruiter);
+  assert.equal(exportResult.status,200);
+  assert.match(exportResult.headers.get("content-type") ?? "",/text\/csv; charset=utf-8/i);
+  assert.match(exportResult.headers.get("content-disposition") ?? "",/attachment; filename="jusoor-role-change-history\.csv"/i);
+  const csvLines = exportResult.body.replace(/^\uFEFF/,"").trimEnd().split("\r\n");
+  assert.equal(csvLines.length,56);
+  assert.equal(csvLines[0],'"Actor User ID","Actor Email","Target User ID","Target Email","Previous Role","New Role","Changed At (UTC)"');
+  assert(csvLines[1].includes('"scope,""owner""@example.invalid"'));
+  assert(csvLines[1].includes(`"${ids.scopedRecruiter}"`));
+  assert(csvLines[1].includes(`"${ids.accessTarget}"`));
+  assert(csvLines[1].includes('"changed-member@example.invalid"'));
+  assert(csvLines[1].includes('"talent","recruiter"'));
+  assert.match(csvLines[1],/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
   assert.equal(filteredLast.body.page,3);
   assert.equal(filteredLast.body.roleChanges.length,15);
   const cleared = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
