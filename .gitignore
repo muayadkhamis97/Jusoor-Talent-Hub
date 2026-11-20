@@ -37,6 +37,8 @@ node_modules
 /.sass-cache
 /connect.lock
 /coverage
+/artifacts/jusoor-talent-hub/test-results/
+/artifacts/jusoor-talent-hub/playwright-report/
 /libpeerconnection.log
 npm-debug.log
 yarn-error.log
