@@ -9,7 +9,9 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
-    "test:e2e": "playwright test --config playwright.config.ts"
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "test:e2e:language": "playwright test --config playwright.config.ts --project language",
+    "check:translations": "node ../../scripts/check-arabic-translations.mjs"
   },
   "devDependencies": {
     "@clerk/react": "^6.18.9",

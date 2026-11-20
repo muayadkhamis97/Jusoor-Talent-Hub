@@ -37,6 +37,10 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'language',
+      testMatch: /language\.spec\.ts/,
+    },
+    {
       name: 'clerk-setup',
       testMatch: /global\.setup\.ts/,
     },
