@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["playwright.config.ts", "e2e/**/*.ts"],
+  "exclude": ["node_modules", "dist", "test-results", "playwright-report"]
+}

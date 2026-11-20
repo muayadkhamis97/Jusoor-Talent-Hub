@@ -3,3 +3,5 @@
 
 # No need to store the pnpm store twice.
 .local
+artifacts/jusoor-talent-hub/test-results
+artifacts/jusoor-talent-hub/playwright-report
