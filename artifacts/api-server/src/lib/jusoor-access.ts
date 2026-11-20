@@ -8,6 +8,8 @@ export type IdentityResolver = (req: Request) => string | null;
 export const clerkIdentity: IdentityResolver = (req) => getAuth(req).userId;
 export const actorOf = (res: import("express").Response): Actor | null => res.locals.actor ?? null;
 
+// Resolve this on every request so the restarted API immediately stops granting
+// platform-owner access to the previous Clerk identity after a handoff.
 export function isConfiguredOwner(userId: string): boolean {
   const ownerId = process.env.JUSOOR_OWNER_USER_ID?.trim();
   return !!ownerId && ownerId === userId;

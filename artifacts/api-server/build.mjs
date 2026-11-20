@@ -118,7 +118,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     `,
     },
   });
-  for (const filename of ["0000_recruitment_baseline.sql", "0001_secure_accounts.sql", "0002_role_audit.sql"]) {
+  for (const filename of ["0000_recruitment_baseline.sql", "0001_secure_accounts.sql", "0002_role_audit.sql", "0003_owner_handoff_audit.sql"]) {
     await copyFile(
       path.resolve(artifactDir, "../../lib/db/migrations", filename),
       path.join(distDir, filename),

@@ -42,10 +42,18 @@ test("fresh database schema initializes repeatedly with defaults, constraints an
   await isolatedSchema(async (_schema, client) => {
     await migrateAccounts(undefined, client);
     await migrateAccounts(undefined, client);
+    assert.equal((await client.query("SELECT to_regclass('jusoor_owner_handoff_audit') AS name")).rows[0].name, "jusoor_owner_handoff_audit");
     await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
       VALUES ('owner-fixture','member-fixture','talent','recruiter')`);
+    await client.query(`INSERT INTO jusoor_owner_handoff_audit
+      (from_owner_user_id,to_owner_user_id,status,prepared_by,reason)
+      VALUES ('old-owner','new-owner','prepared','operator-fixture','Planned agency operator transition')`);
     await migrateAccounts(undefined, client);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_role_audit")).rows[0].n,1);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_owner_handoff_audit")).rows[0].n,1);
+    await assert.rejects(client.query(`INSERT INTO jusoor_owner_handoff_audit
+      (from_owner_user_id,to_owner_user_id,status,prepared_by,reason)
+      VALUES ('another-old','another-new','prepared','operator-fixture','A second prepared transition')`), {code:"23505"});
     const { t,j,a } = await insertLegacyRows(client);
     assert(t.created_at instanceof Date);
     assert(j.created_at instanceof Date);

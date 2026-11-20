@@ -58,6 +58,29 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 - `pnpm --filter @workspace/api-server run test:authorization` tests HTTP ownership rules against the development database, using synthetic fixtures that are cleaned up afterward. Its isolated identity adapter is never mounted by the production app.
 - `pnpm --filter @workspace/api-server run test:migrations` builds the real server and tests fresh-schema initialization, legacy data preservation, repeated migrations, defaults/constraints/cascades, and real server startup/restart using isolated temporary database schemas.
 
+### Platform owner handoff and recovery
+
+The owner is the exact Clerk user ID in `JUSOOR_OWNER_USER_ID`; there is no owner-transfer API. A lost owner identity can be replaced by a trusted operator who has access to the correct environment's Replit secrets and terminal. This procedure does not require the previous owner to sign in.
+
+1. In the target Clerk environment, verify that the intended operator has signed in, is an existing active recruiter, and has the correct account. If needed, invite or explicitly grant recruiter access before continuing.
+2. While `JUSOOR_OWNER_USER_ID` still names the current owner, prepare an audited handoff. Use the exact new Clerk user ID twice as a typo check, identify the trusted operator in the audit, and provide a meaningful reason:
+
+   `pnpm --filter @workspace/api-server run owner:handoff -- prepare <new-owner-clerk-user-id> --confirm-new-owner <same-new-owner-clerk-user-id> --operator <trusted-operator-id> --reason "<reason>"`
+
+   Record the returned handoff ID. Only one handoff can be prepared at a time.
+3. In that same environment, set the `JUSOOR_OWNER_USER_ID` secret to the new ID and restart the API workflow/service. Once the API process has the new value, the old identity immediately stops receiving platform-owner access; the new identity receives it on its next request.
+4. Complete and audit the handoff using the returned ID:
+
+   `pnpm --filter @workspace/api-server run owner:handoff -- complete <handoff-id> --operator <trusted-operator-id>`
+
+   Completion is rejected unless the running command sees the prepared new owner in its environment. If the secret has not been changed, cancel the prepared handoff instead:
+
+   `pnpm --filter @workspace/api-server run owner:handoff -- cancel <handoff-id> --operator <trusted-operator-id> --reason "<reason>"`
+
+   Cancellation is allowed only while the old owner remains configured. If the secret was changed, complete the handoff rather than cancelling it.
+
+The audit records the previous and new Clerk IDs, operator identifiers, reason, timestamps, and prepared/completed/cancelled state in `jusoor_owner_handoff_audit`. Keep the database and secret change in the same environment; do not copy production configuration into development. Never put secret values in command arguments or audit reasons. Ordinary accounts and recruiters cannot start or complete this process through the application.
+
 ### First recruiter
 
 There is no automatic first-user privilege grant and no shared recruiter password.
