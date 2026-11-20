@@ -379,5 +379,9 @@ page?: number;
  * @maximum 50
  */
 pageSize?: number;
+/**
+ * @minLength 1
+ */
+staffUserId?: string;
 };
 

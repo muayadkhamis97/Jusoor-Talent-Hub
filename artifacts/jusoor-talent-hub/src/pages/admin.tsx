@@ -39,9 +39,15 @@ export default function AdminPage() {
   const { userId } = useAccount();
   const overview = useGetAdminOverview({ query: { queryKey: getGetAdminOverviewQueryKey(), refetchInterval: 30_000 } });
   const [roleChangesPage, setRoleChangesPage] = useState(1);
+  const [roleChangesStaffUserId, setRoleChangesStaffUserId] = useState('');
+  const roleChangesParams = {
+    page: roleChangesPage,
+    pageSize: ROLE_CHANGES_PAGE_SIZE,
+    ...(roleChangesStaffUserId ? { staffUserId: roleChangesStaffUserId } : {}),
+  };
   const roleChanges = useGetAdminRoleChanges(
-    { page: roleChangesPage, pageSize: ROLE_CHANGES_PAGE_SIZE },
-    { query: { queryKey: getGetAdminRoleChangesQueryKey({ page: roleChangesPage, pageSize: ROLE_CHANGES_PAGE_SIZE }), refetchInterval: 30_000 } },
+    roleChangesParams,
+    { query: { queryKey: getGetAdminRoleChangesQueryKey(roleChangesParams), refetchInterval: 30_000 } },
   );
   const createInvite = useCreateAdminInvite();
   const deleteInvite = useDeleteAdminInvite();
@@ -222,6 +228,27 @@ export default function AdminPage() {
           <div className="border-b p-6">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
             <h2 className="mt-2 font-display text-2xl">{t('Role change history')}</h2>
+            <label className="mt-5 block max-w-md">
+              <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{t('Filter by staff member')}</span>
+              <select
+                data-testid="select-role-change-staff"
+                value={roleChangesStaffUserId}
+                onChange={(event) => {
+                  setRoleChangesStaffUserId(event.target.value);
+                  setRoleChangesPage(1);
+                }}
+                className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm"
+              >
+                <option value="">{t('All staff members')}</option>
+                {overview.data.accounts
+                  .filter((account) => account.role === 'admin' || account.role === 'recruiter' || account.userId === userId)
+                  .map((account) => (
+                    <option key={account.userId} value={account.userId}>
+                      {account.email || t('Email unavailable')}
+                    </option>
+                  ))}
+              </select>
+            </label>
           </div>
           {roleChanges.isLoading
             ? <p className="p-6 text-sm text-muted-foreground">{t('Loading role changes…')}</p>

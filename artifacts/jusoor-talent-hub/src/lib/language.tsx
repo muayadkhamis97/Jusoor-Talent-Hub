@@ -461,6 +461,8 @@ const ARABIC: Record<string, string> = {
   'Next': 'التالي',
   'Next page': 'الصفحة التالية',
   'No account role changes have been recorded.': 'لم يتم تسجيل أي تغييرات على أدوار الحسابات.',
+  'Filter by staff member': 'تصفية حسب الموظف',
+  'All staff members': 'جميع الموظفين',
   'No cover note was included.': 'لم تُرفق رسالة تعريفية.',
   'of': 'من',
   'Owner audit trail': 'سجل تدقيق المالك',

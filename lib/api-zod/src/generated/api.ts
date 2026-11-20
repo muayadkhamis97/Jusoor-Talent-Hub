@@ -42,9 +42,11 @@ export const getAdminRoleChangesQueryPageSizeMax = 50;
 
 
 
+
 export const GetAdminRoleChangesQueryParams = zod.object({
   "page": zod.coerce.number().int().min(1).optional(),
-  "pageSize": zod.coerce.number().int().min(1).max(getAdminRoleChangesQueryPageSizeMax).optional()
+  "pageSize": zod.coerce.number().int().min(1).max(getAdminRoleChangesQueryPageSizeMax).optional(),
+  "staffUserId": zod.coerce.string().min(1).optional()
 })
 
 export const GetAdminRoleChangesResponse = zod.object({

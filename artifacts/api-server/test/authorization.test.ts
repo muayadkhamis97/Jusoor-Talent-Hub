@@ -234,14 +234,20 @@ test("only the configured owner can grant or revoke recruiter access with confir
 test("role-change history paginates beyond 50 entries and stays owner-only", async () => {
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
     SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
+  [ids.scopedRecruiter,`${prefix}-filtered-history`]);
+  await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
+    SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
   [ids.recruiter,`${prefix}-history`]);
   for (const who of [ids.legacyAdmin,ids.scopedRecruiter,ids.c1]) {
-    assert.equal((await api("/admin/role-changes",who)).status,403);
+    assert.equal((await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
   }
   assert.equal((await api("/admin/role-changes?page=1&pageSize=51",ids.recruiter)).status,400);
+  assert.equal((await api("/admin/role-changes?staffUserId=",ids.recruiter)).status,400);
   const first = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
   const second = await api("/admin/role-changes?page=2&pageSize=20",ids.recruiter);
   const third = await api("/admin/role-changes?page=3&pageSize=20",ids.recruiter);
+  const filteredFirst = await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}&page=1&pageSize=20`,ids.recruiter);
+  const filteredLast = await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}&page=99&pageSize=20`,ids.recruiter);
   assert.equal(first.status,200);
   assert.equal(first.body.pageSize,20);
   assert.equal(first.body.roleChanges.length,20);
@@ -249,6 +255,16 @@ test("role-change history paginates beyond 50 entries and stays owner-only", asy
   assert.equal(second.body.roleChanges.length,20);
   assert.equal(third.body.roleChanges.some((change: {targetUserId:string}) => change.targetUserId === `${prefix}-history-1`),true);
   assert.equal(first.body.totalPages,Math.ceil(first.body.total / 20));
+  assert.equal(filteredFirst.status,200);
+  assert.equal(filteredFirst.body.total,55);
+  assert.equal(filteredFirst.body.totalPages,3);
+  assert.equal(filteredFirst.body.roleChanges.length,20);
+  assert(filteredFirst.body.roleChanges.every((change: {actorUserId:string}) => change.actorUserId === ids.scopedRecruiter));
+  assert.equal(filteredLast.body.page,3);
+  assert.equal(filteredLast.body.roleChanges.length,15);
+  const cleared = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
+  assert.equal(cleared.body.total,first.body.total);
+  assert(cleared.body.total > filteredFirst.body.total);
   assert.equal(first.body.roleChanges.some((change: {targetUserId:string}) => second.body.roleChanges.some((next: {targetUserId:string}) => next.targetUserId === change.targetUserId)),false);
 });
 test("candidates can withdraw owned applications and owners can delete their own records", async () => {

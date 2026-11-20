@@ -33,16 +33,22 @@ router.get("/role-changes", async (req, res) => {
     res.status(403).json({ error: "Only the configured owner can view role-change history." }); return;
   }
   const parsed = GetAdminRoleChangesQueryParams.safeParse(req.query);
-  if (!parsed.success) { res.status(400).json({ error: "Invalid role-change history pagination." }); return; }
+  if (!parsed.success) { res.status(400).json({ error: "Invalid role-change history filters." }); return; }
   const requestedPage = parsed.data.page ?? 1;
   const pageSize = parsed.data.pageSize ?? 20;
-  const count = await pool.query("SELECT count(*)::int AS total FROM jusoor_role_audit");
+  const staffUserId = parsed.data.staffUserId ?? null;
+  const count = await pool.query(
+    "SELECT count(*)::int AS total FROM jusoor_role_audit WHERE ($1::text IS NULL OR actor_user_id=$1)",
+    [staffUserId],
+  );
   const total = count.rows[0].total as number;
   const totalPages = Math.ceil(total / pageSize);
   const page = Math.min(requestedPage, Math.max(totalPages, 1));
   const changes = await pool.query(`SELECT actor_user_id AS "actorUserId",target_user_id AS "targetUserId",
     from_role AS "fromRole",to_role AS "toRole",changed_at::text AS "changedAt"
-    FROM jusoor_role_audit ORDER BY changed_at DESC,id DESC LIMIT $1 OFFSET $2`, [pageSize, (page - 1) * pageSize]);
+    FROM jusoor_role_audit WHERE ($1::text IS NULL OR actor_user_id=$1)
+    ORDER BY changed_at DESC,id DESC LIMIT $2 OFFSET $3`,
+  [staffUserId, pageSize, (page - 1) * pageSize]);
   res.json(GetAdminRoleChangesResponse.parse({
     roleChanges: changes.rows,
     page,

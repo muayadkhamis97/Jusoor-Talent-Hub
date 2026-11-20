@@ -34,13 +34,17 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 1, maximum: 50 }
+        - name: staffUserId
+          in: query
+          required: false
+          schema: { type: string, minLength: 1 }
       responses:
         "200":
           description: Paginated account role-change history
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminRoleChangesPage" }
-        "400": { description: Invalid pagination parameters }
+        "400": { description: Invalid role-change history filters }
         "403": { description: Only the configured owner can view role-change history }
   /admin/invites:
     post:
