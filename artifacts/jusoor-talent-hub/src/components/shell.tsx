@@ -24,9 +24,9 @@ export function Logo() {
 
 function useNav() {
   const { signedIn, enrolled, role } = useAccount();
-  if (!signedIn) return [{ href: '/', label: 'Agency' }, { href: '/about', label: 'About' }, { href: '/jobs', label: 'Openings' }, { href: '/career-development-program', label: 'Program' }];
+  if (!signedIn) return [{ href: '/', label: 'Employer' }, { href: '/about', label: 'About' }, { href: '/jobs', label: 'Openings' }, { href: '/career-development-program', label: 'Program' }];
   return [
-    { href: '/agency', label: 'Agency' },
+    { href: '/agency', label: 'Employer' },
     { href: '/about', label: 'About' },
     ...(enrolled ? [{ href: '/talent', label: role === 'employer' ? 'Applicants' : role === 'candidate' ? 'My profiles' : 'Talent' }] : []),
     { href: '/jobs', label: 'Openings' },
