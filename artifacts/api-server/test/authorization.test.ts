@@ -9,7 +9,7 @@ import { createJusoorRouter } from "../src/routes/jusoor";
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
 const prefix = `authorization-${randomUUID()}`;
-const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target` };
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, noEmail: `${prefix}-no-email` };
 const originalOwnerId = process.env.JUSOOR_OWNER_USER_ID;
 let server: Server;
 let base: string;
@@ -36,7 +36,7 @@ async function apiText(path: string, who?: string) {
 }
 before(async () => {
   process.env.JUSOOR_OWNER_USER_ID = ids.recruiter;
-  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"]]) {
+  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"],[ids.noEmail,"talent"]]) {
     await pool.query("INSERT INTO jusoor_users(clerk_user_id,role) VALUES ($1,$2)", [user,role]);
   }
   const app = express();
@@ -244,9 +244,12 @@ test("role-change history paginates beyond 50 entries and stays owner-only", asy
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
     SELECT $1,$2 || '-' || n::text,'talent','recruiter' FROM generate_series(1,55) n`,
   [ids.recruiter,`${prefix}-history`]);
+  await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role,changed_at)
+    VALUES ($1,$2,'talent','recruiter','2001-01-01T00:00:00.000Z')`,[ids.recruiter,ids.noEmail]);
   for (const who of [ids.legacyAdmin,ids.scopedRecruiter,ids.c1]) {
     assert.equal((await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
     assert.equal((await apiText(`/admin/role-changes/export?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
+    assert.equal((await apiText("/admin/role-changes/export",who)).status,403);
   }
   assert.equal((await api("/admin/role-changes?page=1&pageSize=51",ids.recruiter)).status,400);
   assert.equal((await api("/admin/role-changes?staffUserId=",ids.recruiter)).status,400);
@@ -283,6 +286,18 @@ test("role-change history paginates beyond 50 entries and stays owner-only", asy
   assert(csvLines[1].includes('"changed-member@example.invalid"'));
   assert(csvLines[1].includes('"talent","recruiter"'));
   assert.match(csvLines[1],/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
+  await pool.query("UPDATE jusoor_users SET email=NULL WHERE clerk_user_id=$1",[ids.recruiter]);
+  const beforeUnfilteredExport = await pool.query("SELECT count(*)::int AS total FROM jusoor_role_audit");
+  const unfilteredExport = await apiText("/admin/role-changes/export",ids.recruiter);
+  assert.equal(unfilteredExport.status,200);
+  const allCsvLines = unfilteredExport.body.replace(/^\uFEFF/,"").trimEnd().split("\r\n");
+  assert.equal(allCsvLines.length,beforeUnfilteredExport.rows[0].total + 1);
+  assert.equal(allCsvLines[0],csvLines[0]);
+  const generatedTargets = allCsvLines
+    .filter((line) => line.includes(`"${prefix}-history-`))
+    .map((line) => line.match(/,"([^"]+-history-\d+)",/)?.[1]);
+  assert.deepEqual(generatedTargets,Array.from({length:55},(_,index)=>`${prefix}-history-${55-index}`));
+  assert.equal(allCsvLines.at(-1),`"${ids.recruiter}","","${ids.noEmail}","","talent","recruiter","2001-01-01T00:00:00.000Z"`);
   assert.equal(filteredLast.body.page,3);
   assert.equal(filteredLast.body.roleChanges.length,15);
   const cleared = await api("/admin/role-changes?page=1&pageSize=20",ids.recruiter);
