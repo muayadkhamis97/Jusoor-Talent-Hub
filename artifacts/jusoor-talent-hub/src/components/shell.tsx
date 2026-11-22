@@ -24,12 +24,12 @@ export function Logo() {
 
 function useNav() {
   const { signedIn, role } = useAccount();
-  if (!signedIn) return [{ href: '/', label: 'Employer' }, { href: '/about', label: 'About' }, { href: '/career-development-program', label: 'Programs' }, { href: '/talent', label: 'Talent' }];
+  if (!signedIn) return [{ href: '/', label: 'Employer' }, { href: '/talent', label: 'Talent' }, { href: '/about', label: 'About' }, { href: '/career-development-program', label: 'Programs' }];
   return [
     { href: '/agency', label: 'Employer' },
+    { href: '/talent', label: role === 'employer' ? 'Applicants' : role === 'candidate' ? 'My profiles' : 'Talent' },
     { href: '/about', label: 'About' },
     { href: '/career-development-program', label: 'Programs' },
-    { href: '/talent', label: role === 'employer' ? 'Applicants' : role === 'candidate' ? 'My profiles' : 'Talent' },
     { href: '/workspace', label: 'Workspace' },
     ...(role === 'admin' ? [{ href: '/admin', label: 'Admin' }] : []),
   ];
