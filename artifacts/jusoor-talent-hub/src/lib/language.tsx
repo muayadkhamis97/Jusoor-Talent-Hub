@@ -10,6 +10,7 @@ const ARABIC: Record<string, string> = {
   'About': 'من نحن',
   'Openings': 'الوظائف',
   'Program': 'البرنامج',
+  'Programs': 'البرامج',
   'Workspace': 'مساحة العمل',
   'Admin': 'الإدارة',
   'Applicants': 'المتقدمون',
