@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CategoryTag, DemoNotice, EmptyState, ErrorState, Monogram } from '@/components/bits';
 import { ApplicationCard } from '@/components/applications';
 import { JobDialog, TalentDialog } from '@/components/forms';
+import { EmployerBranding } from '@/components/employer-branding';
 import { useAccount, ROLE_LABEL, type Role } from '@/lib/account';
 import { AVAIL_DOT, POLL, STAGES, ago, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
@@ -45,11 +46,17 @@ function ProfilesPanel({ role }: { role: Role }) {
           <div className="grid gap-3 sm:grid-cols-2">
             {list.map((talent) => (
               <div key={talent.id} data-testid={`card-my-talent-${talent.id}`} className="group flex items-start gap-4 rounded-2xl border bg-card p-5 transition hover:shadow-md hover:border-clay/40">
-                <Monogram name={talent.name} />
+                 <div className="relative h-12 w-12 shrink-0">
+                   <Monogram name={talent.name} />
+                   {talent.hasPhoto && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/talents/${talent.id}/photo`} alt="" className="absolute inset-0 h-12 w-12 rounded-full object-cover" />}
+                 </div>
                 <Link href={`/talent/${talent.id}`} className="min-w-0 flex-1">
                   <p className="font-display text-xl truncate group-hover:text-clay transition">{talent.name}</p>
                   <p className="text-sm text-foreground/70 truncate">{talent.role}</p>
-                  <p className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{talent.location}</span><span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[talent.availability])} />{t(talent.availability)}</span></p>
+                   <p className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{talent.location}</span><span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[talent.availability])} />{t(talent.availability)}</span></p>
+                   <span className={cn('mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px]', talent.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : talent.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-destructive/10 text-destructive')}>
+                     {t(talent.approvalStatus === 'approved' ? 'Approved' : talent.approvalStatus === 'pending' ? 'Pending review' : 'Rejected')}
+                   </span>
                 </Link>
                 {talent.canManage && <button data-testid={`button-edit-my-talent-${talent.id}`} aria-label={t('Edit profile')} onClick={() => setDialog({ open: true, t: talent })} className="rounded-full border p-2 transition hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button>}
               </div>
@@ -77,7 +84,10 @@ function JobsPanel({ role }: { role: Role }) {
             {list.map((j) => (
               <div key={j.id} data-testid={`row-my-job-${j.id}`} className="group flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
                 <Link href={`/jobs/${j.id}`} className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2"><CategoryTag c={j.category} /><span className={cn('rounded-full px-2 py-0.5 text-[11px]', j.status === 'Open' ? 'bg-[hsl(160_35%_82%)] text-[hsl(160_45%_20%)]' : 'bg-muted')}>{t(j.status === 'Open' ? 'Public' : 'Closed · private')}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><CategoryTag c={j.category} />
+                    <span className={cn('rounded-full px-2 py-0.5 text-[11px]', j.status === 'Open' && j.approvalStatus === 'approved' ? 'bg-[hsl(160_35%_82%)] text-[hsl(160_45%_20%)]' : 'bg-muted')}>{t(j.status === 'Open' && j.approvalStatus === 'approved' ? 'Public' : j.status === 'Closed' ? 'Closed · private' : 'Pending review')}</span>
+                    {j.approvalStatus === 'rejected' && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] text-destructive">{t('Rejected')}</span>}
+                  </div>
                   <p className="mt-1.5 font-display text-xl truncate group-hover:text-clay transition">{j.title}</p>
                   <p className="text-xs text-muted-foreground">{j.company} · {j.location} · {ago(j.createdAt, language)}</p>
                 </Link>
@@ -211,6 +221,7 @@ export default function Workspace() {
       </header>
 
       {(role === 'recruiter' || role === 'admin') && <AgencyStats stage={stage} setStage={setStage} />}
+      {role === 'employer' && <EmployerBranding />}
       {(role === 'candidate' || role === 'recruiter' || role === 'admin') && <ProfilesPanel role={role} />}
       {(role === 'employer' || role === 'recruiter' || role === 'admin') && <JobsPanel role={role} />}
       <ApplicationsPanel role={role} stage={stage} setStage={setStage} />

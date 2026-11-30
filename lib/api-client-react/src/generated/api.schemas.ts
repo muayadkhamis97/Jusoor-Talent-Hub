@@ -107,6 +107,88 @@ export interface AdminOverview {
   counts: AdminOverviewCounts;
 }
 
+export interface AdminTalentApproval {
+  id: number;
+  name: string;
+  role: string;
+  location: string;
+  createdAt: string;
+}
+
+export type AdminJobApprovalStatus = typeof AdminJobApprovalStatus[keyof typeof AdminJobApprovalStatus];
+
+
+export const AdminJobApprovalStatus = {
+  Open: 'Open',
+  Closed: 'Closed',
+} as const;
+
+export interface AdminJobApproval {
+  id: number;
+  title: string;
+  company: string;
+  location: string;
+  status: AdminJobApprovalStatus;
+  createdAt: string;
+}
+
+export interface AdminApplicationApproval {
+  id: number;
+  talentId: number;
+  talentName: string;
+  talentRole: string;
+  jobId: number;
+  jobTitle: string;
+  company: string;
+  createdAt: string;
+  coverNote: string;
+  canApprove: boolean;
+  /** @nullable */
+  blockedReason: string | null;
+}
+
+export interface AdminApprovals {
+  talents: AdminTalentApproval[];
+  jobs: AdminJobApproval[];
+  applications: AdminApplicationApproval[];
+}
+
+export type AdminApprovalDecisionApprovalStatus = typeof AdminApprovalDecisionApprovalStatus[keyof typeof AdminApprovalDecisionApprovalStatus];
+
+
+export const AdminApprovalDecisionApprovalStatus = {
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface AdminApprovalDecision {
+  approvalStatus: AdminApprovalDecisionApprovalStatus;
+}
+
+export type AdminApprovalResultKind = typeof AdminApprovalResultKind[keyof typeof AdminApprovalResultKind];
+
+
+export const AdminApprovalResultKind = {
+  talents: 'talents',
+  jobs: 'jobs',
+  applications: 'applications',
+} as const;
+
+export type ApprovalStatus = typeof ApprovalStatus[keyof typeof ApprovalStatus];
+
+
+export const ApprovalStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface AdminApprovalResult {
+  kind: AdminApprovalResultKind;
+  id: number;
+  approvalStatus: ApprovalStatus;
+}
+
 export interface AdminRoleChangesPage {
   roleChanges: AdminRoleChange[];
   page: number;
@@ -228,6 +310,7 @@ export type Talent = TalentInput & ({
   id: number;
   createdAt: string;
   canManage: boolean;
+  approvalStatus: ApprovalStatus;
   /** @nullable */
   cvName: string | null;
   /** @nullable */
@@ -235,6 +318,13 @@ export type Talent = TalentInput & ({
   /** @nullable */
   cvContentType: string | null;
   hasCv: boolean;
+  /** @nullable */
+  photoName: string | null;
+  /** @nullable */
+  photoSize: number | null;
+  /** @nullable */
+  photoContentType: string | null;
+  hasPhoto: boolean;
 });
 
 export type TalentCvUploadInputContentType = typeof TalentCvUploadInputContentType[keyof typeof TalentCvUploadInputContentType];
@@ -274,6 +364,35 @@ export interface TalentCv {
   name: string;
   size: number;
   contentType: string;
+}
+
+export type ImageUploadInputContentType = typeof ImageUploadInputContentType[keyof typeof ImageUploadInputContentType];
+
+
+export const ImageUploadInputContentType = {
+  'image/png': 'image/png',
+  'image/jpeg': 'image/jpeg',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface ImageUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 5242880
+     */
+  size: number;
+  contentType: ImageUploadInputContentType;
+}
+
+export interface EmployerProfile {
+  hasLogo: boolean;
+  /** @nullable */
+  logoName: string | null;
 }
 
 export type JobInputType = typeof JobInputType[keyof typeof JobInputType];
@@ -332,12 +451,15 @@ export interface JobInput {
   status: JobInputStatus;
 }
 
-export type Job = JobInput & {
+export type Job = JobInput & ({
   id: number;
   createdAt: string;
   applicationCount: number;
   canManage: boolean;
-};
+  approvalStatus: ApprovalStatus;
+  /** @nullable */
+  companyLogoUrl: string | null;
+});
 
 export interface ApplicationInput {
   talentId: number;
@@ -384,6 +506,7 @@ export interface Application {
   notes: string;
   coverNote: string;
   stage: ApplicationStage;
+  approvalStatus: ApprovalStatus;
   talentName: string;
   talentRole: string;
   jobTitle: string;

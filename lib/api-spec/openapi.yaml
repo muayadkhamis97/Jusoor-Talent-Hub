@@ -13,7 +13,9 @@ tags:
   - name: health
     description: Health operations
   - name: Talent CVs
-    description: Private CV upload and download operations.
+    description: Private CV and talent-photo upload and download operations.
+  - name: Employer profiles
+    description: Employer account branding and public job logos.
 paths:
   /admin/overview:
     get:
@@ -24,6 +26,44 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminOverview" }
+  /admin/approvals:
+    get:
+      operationId: getAdminApprovals
+      description: Returns owned, non-example jobs, talent profiles, and applications waiting for review.
+      responses:
+        "200":
+          description: Items awaiting admin review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminApprovals" }
+        "403": { description: Admin access required }
+  /admin/approvals/{kind}/{id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [talents, jobs, applications] }
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    patch:
+      operationId: reviewAdminApproval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminApprovalDecision" }
+      responses:
+        "200":
+          description: Approval decision saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminApprovalResult" }
+        "400": { description: Invalid review decision }
+        "403": { description: Admin access required }
+        "404": { description: Pending item not found }
+        "409": { description: The application is not ready for approval }
   /admin/role-changes:
     get:
       operationId: getAdminRoleChanges
@@ -251,6 +291,144 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         "404": { description: CV not found or profile not visible to this user }
+  /talents/{id}/photo/upload-url:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Talent CVs]
+      operationId: requestTalentPhotoUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImageUploadInput" }
+      responses:
+        "200":
+          description: Short-lived private upload URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentCvUploadUrl" }
+        "400": { description: Unsupported image or invalid metadata }
+        "403": { description: The user cannot update this talent profile }
+        "404": { description: Talent profile not found }
+  /talents/{id}/photo/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Talent CVs]
+      operationId: completeTalentPhotoUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentCvUploadCompleteInput" }
+      responses:
+        "200":
+          description: Photo attached to the talent profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentCv" }
+        "400": { description: "Upload missing, expired, or invalid" }
+        "403": { description: The user cannot update this talent profile }
+        "404": { description: Talent profile or upload not found }
+  /talents/{id}/photo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Talent CVs]
+      operationId: downloadTalentPhoto
+      description: Streams a private photo only to users authorized to view that talent profile.
+      responses:
+        "200":
+          description: Profile photo streamed
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { description: Photo not found or profile not visible to this user }
+  /employer/profile:
+    get:
+      tags: [Employer profiles]
+      operationId: getEmployerProfile
+      responses:
+        "200":
+          description: The signed-in employer's profile branding
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployerProfile" }
+        "403": { description: Only employers and admins can view employer profile settings }
+  /employer/profile/logo/upload-url:
+    post:
+      tags: [Employer profiles]
+      operationId: requestEmployerLogoUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImageUploadInput" }
+      responses:
+        "200":
+          description: Short-lived private upload URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentCvUploadUrl" }
+        "400": { description: Unsupported image or invalid metadata }
+        "403": { description: Only employers and admins can update employer branding }
+  /employer/profile/logo/complete:
+    post:
+      tags: [Employer profiles]
+      operationId: completeEmployerLogoUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentCvUploadCompleteInput" }
+      responses:
+        "200":
+          description: Logo attached to employer profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployerProfile" }
+        "400": { description: "Upload missing, expired, or invalid" }
+        "403": { description: Only employers and admins can update employer branding }
+  /employer/profile/logo:
+    get:
+      tags: [Employer profiles]
+      operationId: downloadEmployerLogo
+      description: Streams the signed-in employer's logo.
+      responses:
+        "200":
+          description: Employer logo streamed
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { description: Employer logo not found }
+  /jobs/{id}/company-logo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Employer profiles]
+      operationId: downloadJobCompanyLogo
+      security: []
+      description: Publicly serves the logo for a public open job.
+      responses:
+        "200":
+          description: Company logo streamed for an open public job
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        "404": { description: Public job logo not found }
   /jobs:
     get:
       operationId: listJobs
@@ -421,6 +599,59 @@ components:
             talents: { type: integer }
             jobs: { type: integer }
             applications: { type: integer }
+    AdminApprovals:
+      type: object
+      required: [talents, jobs, applications]
+      properties:
+        talents: { type: array, items: { $ref: "#/components/schemas/AdminTalentApproval" } }
+        jobs: { type: array, items: { $ref: "#/components/schemas/AdminJobApproval" } }
+        applications: { type: array, items: { $ref: "#/components/schemas/AdminApplicationApproval" } }
+    AdminTalentApproval:
+      type: object
+      required: [id, name, role, location, createdAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        role: { type: string }
+        location: { type: string }
+        createdAt: { type: string }
+    AdminJobApproval:
+      type: object
+      required: [id, title, company, location, status, createdAt]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        company: { type: string }
+        location: { type: string }
+        status: { type: string, enum: [Open, Closed] }
+        createdAt: { type: string }
+    AdminApplicationApproval:
+      type: object
+      required: [id, talentId, talentName, talentRole, jobId, jobTitle, company, createdAt, coverNote, canApprove, blockedReason]
+      properties:
+        id: { type: integer }
+        talentId: { type: integer }
+        talentName: { type: string }
+        talentRole: { type: string }
+        jobId: { type: integer }
+        jobTitle: { type: string }
+        company: { type: string }
+        createdAt: { type: string }
+        coverNote: { type: string }
+        canApprove: { type: boolean }
+        blockedReason: { type: ["string", "null"] }
+    AdminApprovalDecision:
+      type: object
+      required: [approvalStatus]
+      properties:
+        approvalStatus: { type: string, enum: [approved, rejected] }
+    AdminApprovalResult:
+      type: object
+      required: [kind, id, approvalStatus]
+      properties:
+        kind: { type: string, enum: [talents, jobs, applications] }
+        id: { type: integer }
+        approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
     AdminRoleChange:
       type: object
       required: [actorUserId, targetUserId, fromRole, toRole, changedAt]
@@ -479,15 +710,20 @@ components:
       allOf:
         - { $ref: "#/components/schemas/TalentInput" }
         - type: object
-          required: [id, createdAt, canManage, cvName, cvSize, cvContentType, hasCv]
+          required: [id, createdAt, canManage, approvalStatus, cvName, cvSize, cvContentType, hasCv, photoName, photoSize, photoContentType, hasPhoto]
           properties:
             id: { type: integer }
             createdAt: { type: string }
             canManage: { type: boolean }
+            approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
             cvName: { type: ["string", "null"] }
             cvSize: { type: ["integer", "null"] }
             cvContentType: { type: ["string", "null"] }
             hasCv: { type: boolean }
+            photoName: { type: ["string", "null"] }
+            photoSize: { type: ["integer", "null"] }
+            photoContentType: { type: ["string", "null"] }
+            hasPhoto: { type: boolean }
     TalentCvUploadInput:
       type: object
       required: [name, size, contentType]
@@ -518,6 +754,19 @@ components:
         name: { type: string }
         size: { type: integer }
         contentType: { type: string }
+    ImageUploadInput:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 180 }
+        size: { type: integer, minimum: 1, maximum: 5242880 }
+        contentType: { type: string, enum: [image/png, image/jpeg, image/webp] }
+    EmployerProfile:
+      type: object
+      required: [hasLogo, logoName]
+      properties:
+        hasLogo: { type: boolean }
+        logoName: { type: ["string", "null"] }
     JobInput:
       type: object
       required: [title, company, location, type, category, salary, description, status]
@@ -534,12 +783,14 @@ components:
       allOf:
         - { $ref: "#/components/schemas/JobInput" }
         - type: object
-          required: [id, createdAt, applicationCount, canManage]
+          required: [id, createdAt, applicationCount, canManage, approvalStatus, companyLogoUrl]
           properties:
             id: { type: integer }
             createdAt: { type: string }
             applicationCount: { type: integer }
             canManage: { type: boolean }
+            approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
+            companyLogoUrl: { type: ["string", "null"] }
     ApplicationInput:
       type: object
       required: [talentId, jobId, notes]
@@ -555,7 +806,7 @@ components:
         notes: { type: string, maxLength: 3000 }
     Application:
       type: object
-      required: [id, talentId, jobId, notes, coverNote, stage, talentName, talentRole, jobTitle, company, createdAt, canManage]
+      required: [id, talentId, jobId, notes, coverNote, stage, approvalStatus, talentName, talentRole, jobTitle, company, createdAt, canManage]
       properties:
         canManage: { type: boolean }
         id: { type: integer }
@@ -564,11 +815,15 @@ components:
         notes: { type: string }
         coverNote: { type: string }
         stage: { type: string, enum: [Applied, Shortlisted, Interview, Offer, Hired, Rejected] }
+        approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
         talentName: { type: string }
         talentRole: { type: string }
         jobTitle: { type: string }
         company: { type: string }
         createdAt: { type: string }
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, rejected]
     Summary:
       type: object
       required: [talents, openJobs, applications, hired, stages, categories]

@@ -5,11 +5,15 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ApprovalStatus } from './approvalStatus';
 import type { JobInput } from './jobInput';
 
-export type Job = JobInput & {
+export type Job = JobInput & ({
   id: number;
   createdAt: string;
   applicationCount: number;
   canManage: boolean;
-};
+  approvalStatus: ApprovalStatus;
+  /** @nullable */
+  companyLogoUrl: string | null;
+});

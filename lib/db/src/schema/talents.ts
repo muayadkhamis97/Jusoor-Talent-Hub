@@ -16,5 +16,10 @@ export const talentsTable = pgTable("jusoor_talents", {
   cvName: text("cv_name"),
   cvSize: integer("cv_size"),
   cvContentType: text("cv_content_type"),
+  photoPath: text("photo_path"),
+  photoName: text("photo_name"),
+  photoSize: integer("photo_size"),
+  photoContentType: text("photo_content_type"),
+  approvalStatus: text("approval_status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

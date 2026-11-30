@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Storage, type File } from "@google-cloud/storage";
 
 const sidecarEndpoint = "http://127.0.0.1:1106";
+export type PrivateMediaKind = "cv" | "talent-photo" | "employer-logo";
 
 const storage = new Storage({
   credentials: {
@@ -33,9 +34,9 @@ function parseBucketObjectPath(path: string): { bucket: string; object: string }
   return { bucket, object: objectParts.join("/") };
 }
 
-export async function createPrivateCvUpload(): Promise<{ uploadUrl: string; objectPath: string }> {
+export async function createPrivateMediaUpload(kind: PrivateMediaKind): Promise<{ uploadUrl: string; objectPath: string }> {
   const id = randomUUID();
-  const { bucket, object } = parseBucketObjectPath(`${privateObjectDir()}/jusoor-cvs/${id}`);
+  const { bucket, object } = parseBucketObjectPath(`${privateObjectDir()}/jusoor-media/${kind}/${id}`);
   const response = await fetch(`${sidecarEndpoint}/object-storage/signed-object-url`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,12 +51,12 @@ export async function createPrivateCvUpload(): Promise<{ uploadUrl: string; obje
   if (!response.ok) throw new Error(`Could not create upload URL (${response.status}).`);
   const result = await response.json() as { signed_url?: string };
   if (!result.signed_url) throw new Error("Storage returned no upload URL.");
-  return { uploadUrl: result.signed_url, objectPath: `/objects/jusoor-cvs/${id}` };
+  return { uploadUrl: result.signed_url, objectPath: `/objects/jusoor-media/${kind}/${id}` };
 }
 
-export function getPrivateCvFile(objectPath: string): File {
-  const match = /^\/objects\/jusoor-cvs\/([0-9a-f-]{36})$/i.exec(objectPath);
-  if (!match) throw new Error("Invalid CV object path.");
-  const { bucket, object } = parseBucketObjectPath(`${privateObjectDir()}/jusoor-cvs/${match[1]}`);
+export function getPrivateMediaFile(objectPath: string): File {
+  const match = /^\/objects\/jusoor-media\/(cv|talent-photo|employer-logo)\/([0-9a-f-]{36})$/i.exec(objectPath);
+  if (!match) throw new Error("Invalid private media path.");
+  const { bucket, object } = parseBucketObjectPath(`${privateObjectDir()}/jusoor-media/${match[1]}/${match[2]}`);
   return storage.bucket(bucket).file(object);
 }

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ApplicationStage } from './applicationStage';
+import type { ApprovalStatus } from './approvalStatus';
 
 export interface Application {
   canManage: boolean;
@@ -15,6 +16,7 @@ export interface Application {
   notes: string;
   coverNote: string;
   stage: ApplicationStage;
+  approvalStatus: ApprovalStatus;
   talentName: string;
   talentRole: string;
   jobTitle: string;

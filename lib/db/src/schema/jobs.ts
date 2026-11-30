@@ -12,5 +12,6 @@ export const jobsTable = pgTable("jusoor_jobs", {
   salary: text("salary").notNull(),
   description: text("description").notNull(),
   status: text("status").notNull(),
+  approvalStatus: text("approval_status").notNull().default("approved"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

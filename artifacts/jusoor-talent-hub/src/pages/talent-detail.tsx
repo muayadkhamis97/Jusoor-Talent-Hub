@@ -37,9 +37,14 @@ export default function TalentDetail() {
       <Link href="/talent" data-testid="link-back" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> {translate('Directory')}</Link>
       <div className="mt-8 rounded-[2rem] border bg-card p-6 md:p-10 rise">
         <div className="flex flex-col gap-6 md:flex-row md:items-start">
-          <Monogram name={t.name} size="lg" />
+          <div className="relative h-20 w-20 shrink-0">
+            <Monogram name={t.name} size="lg" />
+            {t.hasPhoto && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/talents/${t.id}/photo`} alt="" className="absolute inset-0 h-20 w-20 rounded-full object-cover" />}
+          </div>
           <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-2"><CategoryTag c={t.category} /><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground border rounded-full px-2 py-0.5">{translate('Private profile')}</span></div>
+            <div className="flex flex-wrap items-center gap-2"><CategoryTag c={t.category} /><span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground border rounded-full px-2 py-0.5">{translate('Private profile')}</span>
+              {t.canManage && <span className={cn('rounded-full px-2.5 py-1 text-[11px]', t.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : t.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-destructive/10 text-destructive')}>{translate(t.approvalStatus === 'approved' ? 'Approved' : t.approvalStatus === 'pending' ? 'Pending review' : 'Rejected')}</span>}
+            </div>
             <h1 className="mt-3 text-4xl md:text-5xl font-light tracking-tight" data-testid="text-talent-name">{t.name}</h1>
             <p className="mt-1 text-lg text-foreground/75">{t.role}</p>
             <div className="mt-3 flex flex-wrap gap-4 text-sm text-muted-foreground">

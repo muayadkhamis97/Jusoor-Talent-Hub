@@ -3,6 +3,7 @@ import { clerkClient } from "@clerk/express";
 import { pool } from "@workspace/db";
 import {
   GetAdminOverviewResponse, CreateAdminInviteBody, CreateAdminInviteResponse,
+  GetAdminApprovalsResponse, ReviewAdminApprovalBody, ReviewAdminApprovalParams, ReviewAdminApprovalResponse,
   DeleteAdminInviteParams, UpdateAdminAccountParams, UpdateAdminAccountBody, UpdateAdminAccountResponse,
   GetAdminRoleChangesQueryParams, GetAdminRoleChangesResponse,
   ExportAdminRoleChangesQueryParams,
@@ -11,6 +12,93 @@ import { actorOf, isConfiguredOwner, requireRoles } from "../lib/jusoor-access";
 
 const router = Router();
 router.use(requireRoles("admin"));
+router.get("/approvals", async (_req, res) => {
+  const [talents, jobs, applications] = await Promise.all([
+    pool.query(`SELECT t.id,t.name,t.role,t.location,t.created_at::text AS "createdAt"
+      FROM jusoor_talents t
+      WHERE t.approval_status='pending' AND t.is_example=false AND t.owner_id IS NOT NULL
+      ORDER BY t.created_at,t.id`),
+    pool.query(`SELECT j.id,j.title,j.company,j.location,j.status,j.created_at::text AS "createdAt"
+      FROM jusoor_jobs j
+      WHERE j.approval_status='pending' AND j.is_example=false AND j.owner_id IS NOT NULL
+      ORDER BY j.created_at,j.id`),
+    pool.query(`SELECT a.id,a.talent_id AS "talentId",t.name AS "talentName",t.role AS "talentRole",
+        a.job_id AS "jobId",j.title AS "jobTitle",j.company,a.created_at::text AS "createdAt",
+        a.cover_note AS "coverNote",
+        (t.approval_status='approved' AND j.approval_status='approved' AND j.status='Open') AS "canApprove",
+        CASE WHEN t.approval_status<>'approved' THEN 'Candidate profile needs approval first.'
+          WHEN j.approval_status<>'approved' THEN 'Job posting needs approval first.'
+          WHEN j.status<>'Open' THEN 'Job is closed.'
+          ELSE NULL END AS "blockedReason"
+      FROM jusoor_applications a
+      JOIN jusoor_talents t ON t.id=a.talent_id
+      JOIN jusoor_jobs j ON j.id=a.job_id
+      WHERE a.approval_status='pending' AND a.is_example=false
+        AND t.is_example=false AND j.is_example=false
+        AND t.owner_id IS NOT NULL AND j.owner_id IS NOT NULL
+      ORDER BY a.created_at,a.id`),
+  ]);
+  res.json(GetAdminApprovalsResponse.parse({
+    talents: talents.rows,
+    jobs: jobs.rows,
+    applications: applications.rows,
+  }));
+});
+router.patch("/approvals/:kind/:id", async (req, res): Promise<void> => {
+  const params = ReviewAdminApprovalParams.safeParse(req.params);
+  const parsed = ReviewAdminApprovalBody.safeParse(req.body);
+  if (!params.success || !parsed.success) { res.status(400).json({ error: "Invalid review decision." }); return; }
+  const { kind, id } = params.data;
+  const { approvalStatus } = parsed.data;
+  const actor = actorOf(res)!;
+  const tables = { talents: "jusoor_talents", jobs: "jusoor_jobs", applications: "jusoor_applications" } as const;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    if (kind === "applications") {
+      const row = (await client.query(`SELECT a.id,t.approval_status AS "talentStatus",
+          j.approval_status AS "jobApprovalStatus",j.status AS "jobStatus"
+        FROM jusoor_applications a
+        JOIN jusoor_talents t ON t.id=a.talent_id
+        JOIN jusoor_jobs j ON j.id=a.job_id
+        WHERE a.id=$1 AND a.approval_status='pending' AND a.is_example=false
+          AND t.is_example=false AND j.is_example=false
+          AND t.owner_id IS NOT NULL AND j.owner_id IS NOT NULL
+        FOR UPDATE OF a,t,j`, [id])).rows[0] as {
+          id: number; talentStatus: string; jobApprovalStatus: string; jobStatus: string;
+        } | undefined;
+      if (!row) { await client.query("ROLLBACK"); res.status(404).json({ error: "Pending item not found." }); return; }
+      if (approvalStatus === "approved" && row.talentStatus !== "approved") {
+        await client.query("ROLLBACK"); res.status(409).json({ error: "Approve the candidate profile before approving this application." }); return;
+      }
+      if (approvalStatus === "approved" && (row.jobApprovalStatus !== "approved" || row.jobStatus !== "Open")) {
+        await client.query("ROLLBACK"); res.status(409).json({ error: "Approve and open the job before approving this application." }); return;
+      }
+    } else {
+      const row = await client.query(
+        `SELECT id FROM ${tables[kind]} WHERE id=$1 AND approval_status='pending' AND is_example=false AND owner_id IS NOT NULL FOR UPDATE`,
+        [id],
+      );
+      if (!row.rowCount) { await client.query("ROLLBACK"); res.status(404).json({ error: "Pending item not found." }); return; }
+    }
+    const updated = await client.query(
+      `UPDATE ${tables[kind]} SET approval_status=$1 WHERE id=$2 AND approval_status='pending' RETURNING id`,
+      [approvalStatus,id],
+    );
+    if (!updated.rowCount) { await client.query("ROLLBACK"); res.status(404).json({ error: "Pending item not found." }); return; }
+    await client.query("INSERT INTO jusoor_activity(message,owner_id) VALUES ($1,$2)", [
+      `${kind}: record ${id} ${approvalStatus}`,
+      actor.userId,
+    ]);
+    await client.query("COMMIT");
+    res.json(ReviewAdminApprovalResponse.parse({ kind, id, approvalStatus }));
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+});
 router.get("/overview", async (_req, res) => {
   const [accounts, invites, talents, jobs, applications, roleChanges] = await Promise.all([
     pool.query(`SELECT clerk_user_id AS "userId",COALESCE(email,'') AS email,role,is_active AS "isActive",created_at::text AS "createdAt" FROM jusoor_users ORDER BY created_at DESC,clerk_user_id`),

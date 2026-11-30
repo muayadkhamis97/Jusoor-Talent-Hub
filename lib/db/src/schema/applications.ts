@@ -6,6 +6,7 @@ export const applicationsTable = pgTable("jusoor_applications", {
   talentId: integer("talent_id").notNull().references(() => talentsTable.id, { onDelete: "cascade" }),
   jobId: integer("job_id").notNull().references(() => jobsTable.id, { onDelete: "cascade" }),
   stage: text("stage").notNull().default("Applied"),
+  approvalStatus: text("approval_status").notNull().default("pending"),
   notes: text("notes").notNull().default(""),
   coverNote: text("cover_note").notNull().default(""),
   isExample: boolean("is_example").notNull().default(false),

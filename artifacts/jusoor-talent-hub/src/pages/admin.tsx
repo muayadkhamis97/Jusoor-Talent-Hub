@@ -11,6 +11,7 @@ import {
   useUpdateAdminAccount,
 } from '@workspace/api-client-react';
 import { ConfirmDelete, ErrorState, PageHead } from '@/components/bits';
+import { AdminApprovals } from '@/components/admin-approvals';
 import { TalentDialog } from '@/components/forms';
 import { errMsg } from '@/lib/jusoor';
 import { useToast } from '@/hooks/use-toast';
@@ -183,6 +184,8 @@ export default function AdminPage() {
             <p className="mt-3 font-display text-3xl">{value}</p>
           </article>)}
         </section>
+
+        <AdminApprovals />
 
         <section className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
           <div className="rounded-2xl border bg-card p-6">

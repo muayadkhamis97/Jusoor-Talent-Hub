@@ -96,6 +96,9 @@ export function ApplicationCard({ app, role, index = 0 }: { app: Application; ro
         </div>
       </div>
 
+      {app.approvalStatus !== 'approved' && <p className={cn('mt-4 inline-flex rounded-full px-2.5 py-1 text-xs', app.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-destructive/10 text-destructive')}>
+        {t(app.approvalStatus === 'pending' ? 'Pending review' : 'Rejected')}
+      </p>}
       <CoverNote app={app} own={!reviewer} />
       {reviewer && (
         <>

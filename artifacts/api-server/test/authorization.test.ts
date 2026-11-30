@@ -6,7 +6,7 @@ import type { File } from "@google-cloud/storage";
 import express from "express";
 import type { Server } from "node:http";
 import { pool } from "@workspace/db";
-import { createJusoorRouter, type CvStorage } from "../src/routes/jusoor";
+import { createJusoorRouter, type MediaStorage } from "../src/routes/jusoor";
 
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
@@ -19,18 +19,25 @@ let t1: number, t2: number, legacyTalent: number;
 let j1: number, j2: number, closedJob: number, a1: number, a2: number;
 const createdTalents: number[] = [];
 const createdJobs: number[] = [];
-const mockCvObjects = new Set<string>();
-const cvStorage: CvStorage = {
-  createUpload: async () => {
-    const objectPath = `/objects/jusoor-cvs/${randomUUID()}`;
-    mockCvObjects.add(objectPath);
+const createdApplications: number[] = [];
+const mockMediaObjects = new Set<string>();
+const mediaStorage: MediaStorage = {
+  createUpload: async (kind) => {
+    const objectPath = `/objects/jusoor-media/${kind}/${randomUUID()}`;
+    mockMediaObjects.add(objectPath);
     return { uploadUrl: "https://storage.example.invalid/upload", objectPath };
   },
   getFile: (objectPath) => ({
-    exists: async () => [mockCvObjects.has(objectPath)],
-    getMetadata: async () => [{ size: "1234", contentType: "application/pdf" }],
-    createReadStream: () => Readable.from(["Private CV fixture"]),
-    delete: async () => { mockCvObjects.delete(objectPath); return [{}]; },
+    exists: async () => [mockMediaObjects.has(objectPath)],
+    getMetadata: async () => objectPath.includes("/cv/")
+      ? [{ size: "1234", contentType: "application/pdf" }]
+      : [{ size: "2048", contentType: "image/png" }],
+    createReadStream: () => {
+      const body = Buffer.alloc(objectPath.includes("/cv/") ? 1234 : 2048);
+      body.write("Private CV fixture");
+      return Readable.from([body]);
+    },
+    delete: async () => { mockMediaObjects.delete(objectPath); return [{}]; },
   } as unknown as File),
 };
 const talent = { name: "Security test profile", role: "Engineer", location: "Remote", category: "Engineering", skills: ["Testing"], experience: 3, bio: "Synthetic test data", availability: "Available" };
@@ -50,6 +57,9 @@ async function apiText(path: string, who?: string) {
   });
   return { status: response.status, headers: response.headers, body: await response.text() };
 }
+async function decideApproval(kind: "talents" | "jobs" | "applications", id: number, approvalStatus: "approved" | "rejected" = "approved") {
+  return api(`/admin/approvals/${kind}/${id}`, ids.recruiter, "PATCH", { approvalStatus });
+}
 before(async () => {
   process.env.JUSOOR_OWNER_USER_ID = ids.recruiter;
   for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"],[ids.noEmail,"talent"]]) {
@@ -57,7 +67,7 @@ before(async () => {
   }
   const app = express();
   app.use(express.json());
-  app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`, cvStorage));
+  app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`, mediaStorage));
   server = await new Promise<Server>((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -68,6 +78,8 @@ before(async () => {
     createdTalents.push(result.body.id);
   }
   [t1,t2,legacyTalent] = createdTalents as [number,number,number];
+  assert.equal((await decideApproval("talents",t1)).status,200);
+  assert.equal((await decideApproval("talents",t2)).status,200);
   await pool.query("UPDATE jusoor_talents SET owner_id=NULL WHERE id=$1", [legacyTalent]);
   for (const [who, status] of [[ids.e1,"Open"],[ids.e2,"Open"],[ids.e2,"Closed"]]) {
     const result = await api("/jobs", who, "POST", { ...job, status });
@@ -75,24 +87,29 @@ before(async () => {
     createdJobs.push(result.body.id);
   }
   [j1,j2,closedJob] = createdJobs as [number,number,number];
+  for (const id of createdJobs) assert.equal((await decideApproval("jobs",id)).status,200);
   const app1 = await api("/applications", ids.c1, "POST", { talentId:t1, jobId:j1, notes:"Candidate submission" });
   const app2 = await api("/applications", ids.c2, "POST", { talentId:t2, jobId:j2, notes:"Other submission" });
   assert.equal(app1.status, 201);
   assert.equal(app2.status, 201);
   a1 = app1.body.id;
   a2 = app2.body.id;
+  createdApplications.push(a1,a2);
+  assert.equal((await decideApproval("applications",a1)).status,200);
+  assert.equal((await decideApproval("applications",a2)).status,200);
 });
 after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+  await pool.query("DELETE FROM jusoor_applications WHERE id=ANY($1::int[])", [createdApplications]);
   await pool.query("DELETE FROM jusoor_talents WHERE id=ANY($1::int[])", [createdTalents]);
   await pool.query("DELETE FROM jusoor_jobs WHERE id=ANY($1::int[])", [createdJobs]);
   await pool.query("DELETE FROM jusoor_users WHERE clerk_user_id=ANY($1::text[])", [Object.values(ids)]);
   await pool.query("DELETE FROM jusoor_accounts WHERE user_id=ANY($1::text[])", [Object.values(ids)]);
   await pool.query("DELETE FROM jusoor_role_audit WHERE actor_user_id=ANY($1::text[]) OR target_user_id=ANY($1::text[])", [Object.values(ids)]);
   const messages = [
-    ...createdTalents.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_talents: record ${id} ${action}`)),
-    ...createdJobs.flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_jobs: record ${id} ${action}`)),
-    ...[a1,a2].flatMap((id) => ["created","updated","deleted"].map((action) => `jusoor_applications: record ${id} ${action}`)),
+    ...createdTalents.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_talents: record ${id} ${action}`)),
+    ...createdJobs.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_jobs: record ${id} ${action}`)),
+    ...createdApplications.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_applications: record ${id} ${action}`)),
   ];
   await pool.query("DELETE FROM jusoor_activity WHERE message=ANY($1::text[])", [messages]);
   if (originalOwnerId === undefined) delete process.env.JUSOOR_OWNER_USER_ID;
@@ -145,6 +162,59 @@ test("employers see only their own applicants, and cannot edit candidate profile
   assert.equal((await api("/talents",ids.e1,"POST",talent)).status, 403);
   assert.equal((await api("/applications",ids.e1,"POST",{talentId:t1,jobId:j1,notes:""})).status, 403);
 });
+test("admins approve candidate profiles, job postings, and each application before employer access", async () => {
+  assert.equal((await api("/admin/approvals",ids.c1)).status,403);
+  assert.equal((await api("/admin/approvals")).status,401);
+
+  const profile = await api("/talents",ids.c1,"POST",{...talent,name:"Review-gated profile"});
+  assert.equal(profile.status,201);
+  createdTalents.push(profile.body.id);
+  assert.equal(profile.body.approvalStatus,"pending");
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:profile.body.id,jobId:j1,notes:""})).status,409);
+
+  const posting = await api("/jobs",ids.e1,"POST",{...job,title:"Review-gated opening"});
+  assert.equal(posting.status,201);
+  createdJobs.push(posting.body.id);
+  assert.equal(posting.body.approvalStatus,"pending");
+  assert.equal((await api("/jobs")).body.some((entry:{id:number})=>entry.id===posting.body.id),false);
+  assert.equal((await api("/jobs",ids.e1)).body.some((entry:{id:number})=>entry.id===posting.body.id),true);
+  assert.equal((await api("/applications",ids.c1,"POST",{talentId:t1,jobId:posting.body.id,notes:""})).status,409);
+
+  let queue = await api("/admin/approvals",ids.recruiter);
+  assert(queue.body.talents.some((entry:{id:number})=>entry.id===profile.body.id));
+  assert(queue.body.jobs.some((entry:{id:number})=>entry.id===posting.body.id));
+  assert.equal((await api(`/admin/approvals/talents/${profile.body.id}`,ids.c1,"PATCH",{approvalStatus:"approved"})).status,403);
+  assert.equal((await api(`/admin/approvals/talents/${profile.body.id}`,ids.recruiter,"PATCH",{approvalStatus:"invalid"})).status,400);
+  assert.equal((await decideApproval("talents",profile.body.id)).status,200);
+
+  const submitted = await api("/applications",ids.c1,"POST",{talentId:profile.body.id,jobId:j1,notes:"Please review my application."});
+  assert.equal(submitted.status,201);
+  createdApplications.push(submitted.body.id);
+  assert.equal(submitted.body.approvalStatus,"pending");
+  assert.equal((await api("/applications",ids.e1)).body.some((entry:{id:number})=>entry.id===submitted.body.id),false);
+
+  await api(`/talents/${profile.body.id}`,ids.c1,"PATCH",{...talent,name:"Updated while application is pending"});
+  assert.equal((await api("/talents",ids.c1)).body.find((entry:{id:number})=>entry.id===profile.body.id).approvalStatus,"pending");
+  queue = await api("/admin/approvals",ids.recruiter);
+  const queuedApplication = queue.body.applications.find((entry:{id:number})=>entry.id===submitted.body.id);
+  assert.equal(queuedApplication.canApprove,false);
+  assert.match(queuedApplication.blockedReason,/candidate profile/i);
+  assert.equal((await decideApproval("applications",submitted.body.id)).status,409);
+
+  assert.equal((await decideApproval("talents",profile.body.id)).status,200);
+  assert.equal((await decideApproval("applications",submitted.body.id)).status,200);
+  assert.equal((await api("/applications",ids.e1)).body.some((entry:{id:number})=>entry.id===submitted.body.id),true);
+  assert.equal((await api("/talents",ids.e1)).body.some((entry:{id:number})=>entry.id===profile.body.id),true);
+
+  assert.equal((await decideApproval("jobs",posting.body.id)).status,200);
+  assert.equal((await api("/jobs")).body.some((entry:{id:number})=>entry.id===posting.body.id),true);
+  const rejectedApplication = await api("/applications",ids.c1,"POST",{talentId:t1,jobId:posting.body.id,notes:"Another application"});
+  assert.equal(rejectedApplication.status,201);
+  createdApplications.push(rejectedApplication.body.id);
+  assert.equal((await decideApproval("applications",rejectedApplication.body.id,"rejected")).status,200);
+  assert.equal((await api("/applications",ids.c1)).body.find((entry:{id:number})=>entry.id===rejectedApplication.body.id).approvalStatus,"rejected");
+  assert.equal((await api("/applications",ids.e1)).body.some((entry:{id:number})=>entry.id===rejectedApplication.body.id),false);
+});
 test("CV uploads and downloads follow profile ownership and applicant visibility", async () => {
   const metadata = { name: "resume.pdf", size: 1234, contentType: "application/pdf" };
   assert.equal((await api(`/talents/${t1}/cv/upload-url`, undefined, "POST", metadata)).status, 401);
@@ -158,18 +228,64 @@ test("CV uploads and downloads follow profile ownership and applicant visibility
   const completed = await api(`/talents/${t1}/cv/complete`, ids.c1, "POST", { uploadId: requested.body.uploadId });
   assert.equal(completed.status, 200);
   assert.deepEqual(completed.body, { name: "resume.pdf", size: 1234, contentType: "application/pdf" });
+  assert.equal((await api("/talents",ids.c1)).body.find((profile: {id:number}) => profile.id === t1).approvalStatus,"pending");
+  assert.equal((await decideApproval("talents",t1)).status,200);
   const listed = await api("/talents", ids.c1);
   assert.equal(listed.body.find((profile: { id: number }) => profile.id === t1).hasCv, true);
 
   const ownerDownload = await apiText(`/talents/${t1}/cv`, ids.c1);
   assert.equal(ownerDownload.status, 200);
-  assert.equal(ownerDownload.body, "Private CV fixture");
+  assert(ownerDownload.body.startsWith("Private CV fixture"));
   assert.match(ownerDownload.headers.get("cache-control")!, /no-store/);
   assert.match(ownerDownload.headers.get("content-disposition")!, /attachment/);
   const applicantEmployerDownload = await apiText(`/talents/${t1}/cv`, ids.e1);
   assert.equal(applicantEmployerDownload.status, 200);
   assert.equal((await apiText(`/talents/${t1}/cv`, ids.e2)).status, 404);
   assert.equal((await apiText(`/talents/${t1}/cv`, ids.c2)).status, 404);
+});
+test("talent photos follow the same profile privacy and ownership rules", async () => {
+  const metadata = { name: "portrait.png", size: 2048, contentType: "image/png" };
+  assert.equal((await api(`/talents/${t1}/photo/upload-url`, undefined, "POST", metadata)).status, 401);
+  assert.equal((await api(`/talents/${t1}/photo/upload-url`, ids.e1, "POST", metadata)).status, 403);
+  assert.equal((await api(`/talents/${t1}/photo/upload-url`, ids.c2, "POST", metadata)).status, 404);
+  assert.equal((await api(`/talents/${t1}/photo/upload-url`, ids.c1, "POST", { ...metadata, name: "portrait.svg" })).status, 400);
+  assert.equal((await api(`/talents/${t1}/photo/upload-url`, ids.c1, "POST", { ...metadata, size: 5 * 1024 * 1024 + 1 })).status, 400);
+
+  const requested = await api(`/talents/${t1}/photo/upload-url`, ids.c1, "POST", metadata);
+  assert.equal(requested.status, 200);
+  const completed = await api(`/talents/${t1}/photo/complete`, ids.c1, "POST", { uploadId: requested.body.uploadId });
+  assert.equal(completed.status, 200);
+  assert.deepEqual(completed.body, { name: "portrait.png", size: 2048, contentType: "image/png" });
+  assert.equal((await api("/talents",ids.c1)).body.find((profile: {id:number}) => profile.id === t1).approvalStatus,"pending");
+  assert.equal((await decideApproval("talents",t1)).status,200);
+  assert.equal((await api("/talents", ids.c1)).body.find((profile: { id: number }) => profile.id === t1).hasPhoto, true);
+
+  const owner = await apiText(`/talents/${t1}/photo`, ids.c1);
+  assert.equal(owner.status, 200);
+  assert.match(owner.headers.get("cache-control")!, /no-store/);
+  assert.match(owner.headers.get("content-disposition")!, /inline/);
+  assert.equal((await apiText(`/talents/${t1}/photo`, ids.e1)).status, 200);
+  assert.equal((await apiText(`/talents/${t1}/photo`, ids.e2)).status, 404);
+  assert.equal((await apiText(`/talents/${t1}/photo`, ids.c2)).status, 404);
+});
+test("employers manage their own logo and only open-job logos are public", async () => {
+  assert.equal((await api("/employer/profile", ids.c1)).status, 403);
+  assert.equal((await api("/employer/profile/logo/upload-url", ids.c1, "POST", { name: "brand.png", size: 2048, contentType: "image/png" })).status, 403);
+  assert.equal((await api("/employer/profile/logo/upload-url", ids.e1, "POST", { name: "brand.svg", size: 2048, contentType: "image/png" })).status, 400);
+
+  for (const [owner, jobId] of [[ids.e1,j1],[ids.e2,closedJob]] as const) {
+    const upload = await api("/employer/profile/logo/upload-url", owner, "POST", { name: "brand.png", size: 2048, contentType: "image/png" });
+    assert.equal(upload.status, 200);
+    assert.equal((await api("/employer/profile/logo/complete", owner, "POST", { uploadId: upload.body.uploadId })).status, 200);
+    assert.equal((await api("/employer/profile", owner)).body.hasLogo, true);
+    assert.equal((await apiText(`/jobs/${jobId}/company-logo`, owner)).status, 200);
+  }
+  const publicLogo = await apiText(`/jobs/${j1}/company-logo`);
+  assert.equal(publicLogo.status, 200);
+  assert.match(publicLogo.headers.get("cache-control")!, /public/);
+  assert.equal((await apiText(`/jobs/${closedJob}/company-logo`)).status, 404);
+  assert.equal((await apiText(`/jobs/${closedJob}/company-logo`, ids.e1)).status, 404);
+  assert.equal((await api("/jobs", ids.e1)).body.find((item: { id: number }) => item.id === j1).companyLogoUrl, `/api/jobs/${j1}/company-logo`);
 });
 test("cross-owner writes fail and body identity fields cannot transfer ownership", async () => {
   assert.equal((await api(`/talents/${t2}`,ids.c1,"PATCH",talent)).status, 404);
@@ -180,8 +296,12 @@ test("cross-owner writes fail and body identity fields cannot transfer ownership
   assert.equal((await api(`/applications/${a2}`,ids.e1,"DELETE")).status, 404);
   assert.equal((await api(`/applications/${a2}`,ids.c1,"DELETE")).status, 404);
   assert.equal((await api(`/talents/${t1}`,ids.c1,"PATCH",{...talent,ownerId:ids.c2,owner_id:ids.c2})).status, 200);
+  assert.equal((await api("/talents",ids.c1)).body.find((profile: {id:number}) => profile.id === t1).approvalStatus,"pending");
+  assert.equal((await decideApproval("talents",t1)).status,200);
   assert.equal((await api("/talents",ids.c2)).body.some((t: {id:number}) => t.id === t1), false);
   assert.equal((await api(`/jobs/${j1}`,ids.e1,"PATCH",{...job,ownerId:ids.e2,owner_id:ids.e2})).status, 200);
+  assert.equal((await api("/jobs",ids.e1)).body.find((j: {id:number}) => j.id === j1).approvalStatus,"pending");
+  assert.equal((await decideApproval("jobs",j1)).status,200);
   assert.equal((await api("/jobs",ids.e2)).body.find((j: {id:number}) => j.id === j1).canManage, false);
 });
 test("applications require an owned profile, an open job and no duplicate", async () => {
@@ -218,18 +338,28 @@ test("recruiters manage only owned work, with no access to another hiring team's
   assert.equal(ownJob.status,201);
   createdTalents.push(ownTalent.body.id);
   createdJobs.push(ownJob.body.id);
+  assert.equal(ownTalent.body.approvalStatus,"pending");
+  assert.equal(ownJob.body.approvalStatus,"pending");
+  assert.equal((await decideApproval("talents",ownTalent.body.id)).status,200);
+  assert.equal((await decideApproval("jobs",ownJob.body.id)).status,200);
   assert.equal((await api(`/talents/${t1}`,ids.scopedRecruiter,"PATCH",talent)).status,404);
   assert.equal((await api(`/jobs/${j1}`,ids.scopedRecruiter,"PATCH",job)).status,404);
   assert.equal((await api(`/applications/${a1}`,ids.scopedRecruiter,"PATCH",{stage:"Offer",notes:"Not permitted"})).status,404);
   assert(!(await api("/talents",ids.scopedRecruiter)).body.some((t:{id:number})=>t.id===t1));
   const outgoing = await api("/applications",ids.scopedRecruiter,"POST",{talentId:ownTalent.body.id,jobId:j1,notes:"Shared submission"});
   assert.equal(outgoing.status,201);
+  createdApplications.push(outgoing.body.id);
+  assert.equal(outgoing.body.approvalStatus,"pending");
+  assert.equal((await api("/applications",ids.e1)).body.some((a:{id:number})=>a.id===outgoing.body.id),false);
+  assert.equal((await decideApproval("applications",outgoing.body.id)).status,200);
   assert.equal((await api(`/applications/${outgoing.body.id}`,ids.e1,"PATCH",{stage:"Interview",notes:"PRIVATE employer notes"})).status,200);
   const visible = (await api("/applications",ids.scopedRecruiter)).body.find((a:{id:number})=>a.id===outgoing.body.id);
   assert.equal(visible.notes,"Shared submission");
   assert.equal(visible.canManage,false);
   const incoming = await api("/applications",ids.c2,"POST",{talentId:t2,jobId:ownJob.body.id,notes:"Applicant submission"});
   assert.equal(incoming.status,201);
+  createdApplications.push(incoming.body.id);
+  assert.equal((await decideApproval("applications",incoming.body.id)).status,200);
   assert((await api("/talents",ids.scopedRecruiter)).body.some((t:{id:number})=>t.id===t2));
   assert.equal((await api(`/talents/${t2}`,ids.scopedRecruiter,"PATCH",talent)).status,404);
   assert.equal((await api(`/applications/${incoming.body.id}`,ids.scopedRecruiter,"PATCH",{stage:"Offer",notes:"Recruiter's own hiring notes"})).status,200);

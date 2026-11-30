@@ -37,6 +37,60 @@ export const GetAdminOverviewResponse = zod.object({
 })
 
 
+/**
+ * Returns owned, non-example jobs, talent profiles, and applications waiting for review.
+ */
+export const GetAdminApprovalsResponse = zod.object({
+  "talents": zod.array(zod.object({
+  "id": zod.number().int(),
+  "name": zod.string(),
+  "role": zod.string(),
+  "location": zod.string(),
+  "createdAt": zod.string()
+})),
+  "jobs": zod.array(zod.object({
+  "id": zod.number().int(),
+  "title": zod.string(),
+  "company": zod.string(),
+  "location": zod.string(),
+  "status": zod.enum(['Open', 'Closed']),
+  "createdAt": zod.string()
+})),
+  "applications": zod.array(zod.object({
+  "id": zod.number().int(),
+  "talentId": zod.number().int(),
+  "talentName": zod.string(),
+  "talentRole": zod.string(),
+  "jobId": zod.number().int(),
+  "jobTitle": zod.string(),
+  "company": zod.string(),
+  "createdAt": zod.string(),
+  "coverNote": zod.string(),
+  "canApprove": zod.boolean(),
+  "blockedReason": zod.string().nullable()
+}))
+})
+
+
+
+
+
+export const ReviewAdminApprovalParams = zod.object({
+  "kind": zod.enum(['talents', 'jobs', 'applications']),
+  "id": zod.coerce.number().int().min(1)
+})
+
+export const ReviewAdminApprovalBody = zod.object({
+  "approvalStatus": zod.enum(['approved', 'rejected'])
+})
+
+export const ReviewAdminApprovalResponse = zod.object({
+  "kind": zod.enum(['talents', 'jobs', 'applications']),
+  "id": zod.number().int(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected'])
+})
+
+
 
 export const getAdminRoleChangesQueryPageSizeMax = 50;
 
@@ -187,10 +241,15 @@ export const ListTalentsResponseItem = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
   "cvSize": zod.number().int().nullable(),
   "cvContentType": zod.string().nullable(),
-  "hasCv": zod.boolean()
+  "hasCv": zod.boolean(),
+  "photoName": zod.string().nullable(),
+  "photoSize": zod.number().int().nullable(),
+  "photoContentType": zod.string().nullable(),
+  "hasPhoto": zod.boolean()
 }))
 export const ListTalentsResponse = zod.array(ListTalentsResponseItem)
 
@@ -249,10 +308,15 @@ export const CreateTalentResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
   "cvSize": zod.number().int().nullable(),
   "cvContentType": zod.string().nullable(),
-  "hasCv": zod.boolean()
+  "hasCv": zod.boolean(),
+  "photoName": zod.string().nullable(),
+  "photoSize": zod.number().int().nullable(),
+  "photoContentType": zod.string().nullable(),
+  "hasPhoto": zod.boolean()
 }))
 
 
@@ -314,10 +378,15 @@ export const UpdateTalentResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
   "cvSize": zod.number().int().nullable(),
   "cvContentType": zod.string().nullable(),
-  "hasCv": zod.boolean()
+  "hasCv": zod.boolean(),
+  "photoName": zod.string().nullable(),
+  "photoSize": zod.number().int().nullable(),
+  "photoContentType": zod.string().nullable(),
+  "hasPhoto": zod.boolean()
 }))
 
 
@@ -378,6 +447,109 @@ export const DownloadTalentCvParams = zod.object({
 export const DownloadTalentCvResponse = zod.unknown()
 
 
+export const RequestTalentPhotoUploadParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const requestTalentPhotoUploadBodyNameMax = 180;
+
+export const requestTalentPhotoUploadBodySizeMax = 5242880;
+
+
+
+export const RequestTalentPhotoUploadBody = zod.object({
+  "name": zod.string().min(1).max(requestTalentPhotoUploadBodyNameMax),
+  "size": zod.number().int().min(1).max(requestTalentPhotoUploadBodySizeMax),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp'])
+})
+
+export const RequestTalentPhotoUploadResponse = zod.object({
+  "uploadUrl": zod.string().url(),
+  "uploadId": zod.number().int()
+})
+
+
+export const CompleteTalentPhotoUploadParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+
+
+export const CompleteTalentPhotoUploadBody = zod.object({
+  "uploadId": zod.number().int().min(1)
+})
+
+export const CompleteTalentPhotoUploadResponse = zod.object({
+  "name": zod.string(),
+  "size": zod.number().int(),
+  "contentType": zod.string()
+})
+
+
+/**
+ * Streams a private photo only to users authorized to view that talent profile.
+ */
+export const DownloadTalentPhotoParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DownloadTalentPhotoResponse = zod.unknown()
+
+
+export const GetEmployerProfileResponse = zod.object({
+  "hasLogo": zod.boolean(),
+  "logoName": zod.string().nullable()
+})
+
+
+export const requestEmployerLogoUploadBodyNameMax = 180;
+
+export const requestEmployerLogoUploadBodySizeMax = 5242880;
+
+
+
+export const RequestEmployerLogoUploadBody = zod.object({
+  "name": zod.string().min(1).max(requestEmployerLogoUploadBodyNameMax),
+  "size": zod.number().int().min(1).max(requestEmployerLogoUploadBodySizeMax),
+  "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp'])
+})
+
+export const RequestEmployerLogoUploadResponse = zod.object({
+  "uploadUrl": zod.string().url(),
+  "uploadId": zod.number().int()
+})
+
+
+
+
+
+export const CompleteEmployerLogoUploadBody = zod.object({
+  "uploadId": zod.number().int().min(1)
+})
+
+export const CompleteEmployerLogoUploadResponse = zod.object({
+  "hasLogo": zod.boolean(),
+  "logoName": zod.string().nullable()
+})
+
+
+/**
+ * Streams the signed-in employer's logo.
+ */
+export const DownloadEmployerLogoResponse = zod.unknown()
+
+
+/**
+ * Publicly serves the logo for a public open job.
+ */
+export const DownloadJobCompanyLogoParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DownloadJobCompanyLogoResponse = zod.unknown()
+
+
 /**
  * Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers.
  */
@@ -406,7 +578,9 @@ export const ListJobsResponseItem = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "companyLogoUrl": zod.string().nullable()
 }))
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
@@ -459,7 +633,9 @@ export const CreateJobResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "companyLogoUrl": zod.string().nullable()
 }))
 
 
@@ -515,7 +691,9 @@ export const UpdateJobResponse = zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
   "applicationCount": zod.number().int(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "companyLogoUrl": zod.string().nullable()
 }))
 
 
@@ -537,6 +715,7 @@ export const ListApplicationsResponseItem = zod.object({
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
@@ -564,6 +743,7 @@ export const CreateApplicationResponse = zod.object({
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),
@@ -593,6 +773,7 @@ export const UpdateApplicationResponse = zod.object({
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
+  "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "talentName": zod.string(),
   "talentRole": zod.string(),
   "jobTitle": zod.string(),

@@ -60,7 +60,7 @@ const clerkAppearance = {
     colorInput: '#FFFDF9',
     colorInputForeground: '#122B30',
     colorNeutral: '#122B30',
-    fontFamily: "'Inter', system-ui, sans-serif",
+    fontFamily: "'Manrope', system-ui, sans-serif",
     borderRadius: '0.85rem',
   },
   elements: {
@@ -68,7 +68,7 @@ const clerkAppearance = {
     cardBox: 'bg-[#FCF9F4] rounded-[1.75rem] w-[440px] max-w-full overflow-hidden border border-[hsl(32_25%_84%)] shadow-[0_24px_60px_-20px_hsl(20_40%_20%/0.25)]',
     card: '!shadow-none !border-0 !bg-transparent !rounded-none',
     footer: '!shadow-none !border-0 !bg-transparent !rounded-none',
-    headerTitle: "text-[#122B30] text-3xl font-light tracking-tight [font-family:'Fraunces',Georgia,serif]",
+    headerTitle: "text-[#122B30] text-3xl font-light tracking-tight [font-family:'Manrope',system-ui,sans-serif]",
     headerSubtitle: 'text-[#4F6468]',
     socialButtonsBlockButtonText: 'text-[#122B30] font-medium',
     formFieldLabel: 'text-[#122B30] font-medium',

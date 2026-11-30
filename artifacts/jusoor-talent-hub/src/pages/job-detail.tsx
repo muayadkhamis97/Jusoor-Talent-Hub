@@ -44,10 +44,14 @@ export default function JobDetail() {
           <div className="flex flex-wrap items-center gap-2">
             <CategoryTag c={j.category} />
             <span className={cn('rounded-full px-2.5 py-0.5 text-[11px]', isOpen ? 'bg-[hsl(160_35%_82%)] text-[hsl(160_45%_20%)]' : 'bg-muted')} data-testid="status-job">{t(j.status)}</span>
+            {j.canManage && j.approvalStatus !== 'approved' && <span className={cn('rounded-full px-2.5 py-0.5 text-[11px]', j.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-destructive/10 text-destructive')}>{t(j.approvalStatus === 'pending' ? 'Pending review' : 'Rejected')}</span>}
             {j.canManage && <span className="font-mono text-[10px] uppercase tracking-wider text-clay border border-clay/40 rounded-full px-2 py-0.5">{t('You manage this')}</span>}
           </div>
           <h1 className="mt-4 text-4xl md:text-6xl font-light tracking-tight leading-[1.02]" data-testid="text-job-title">{j.title}</h1>
-          <p className="mt-3 text-lg text-foreground/75">{j.company}</p>
+          <div className="mt-3 flex items-center gap-3 text-lg text-foreground/75">
+            {j.companyLogoUrl && <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${j.companyLogoUrl}`} alt="" className="h-12 w-12 rounded-xl border bg-white object-contain p-1" />}
+            <span>{j.company}</span>
+          </div>
           <dl className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-px overflow-hidden rounded-2xl border bg-border">
             {[['Location', j.location], ['Type', t(j.type)], ['Salary', j.salary || t('Not listed')], ['Posted', ago(j.createdAt, language)]].map(([k, v]) => (
               <div key={k} className="bg-card p-4"><dt className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{t(k)}</dt><dd className="mt-1 text-sm">{v}</dd></div>
@@ -82,7 +86,7 @@ export default function JobDetail() {
             ) : (
               <>
                 <p className="font-display text-2xl font-light">{t(j.canManage ? 'Your opening' : 'Employer view')}</p>
-                <p className="mt-2 text-sm text-sand/70">{t(j.canManage ? (isOpen ? 'Listed publicly. Applicants appear below and in your workspace.' : 'Closed and hidden from the public list. Reopen it via Edit.') : 'Employer accounts can post and review roles but not apply.')}</p>
+                <p className="mt-2 text-sm text-sand/70">{t(j.canManage ? (j.approvalStatus === 'pending' ? 'This opening stays private until an admin approves it.' : j.approvalStatus === 'rejected' ? 'This opening was not approved. Edit it to send it for review again.' : isOpen ? 'Listed publicly. Applicants appear below and in your workspace.' : 'Closed and hidden from the public list. Reopen it via Edit.') : 'Employer accounts can post and review roles but not apply.')}</p>
               </>
             )}
           </div>

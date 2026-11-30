@@ -57,7 +57,7 @@ export function talentScope(actor: Actor, alias = "t", write = false): string {
   if (actor.role === "admin") return `${alias}.is_example=false AND $1::text IS NOT NULL`;
   if (actor.role === "candidate" || (actor.role === "recruiter" && write)) return `${alias}.owner_id=$1 AND ${alias}.is_example=false`;
   if ((actor.role === "employer" || actor.role === "recruiter") && !write)
-    return `${alias}.is_example=false AND (${actor.role === "recruiter" ? `${alias}.owner_id=$1 OR ` : ""}EXISTS (SELECT 1 FROM jusoor_applications scoped_a JOIN jusoor_jobs scoped_j ON scoped_j.id=scoped_a.job_id WHERE scoped_a.talent_id=${alias}.id AND scoped_j.owner_id=$1 AND scoped_a.is_example=false AND scoped_j.is_example=false))`;
+    return `${alias}.is_example=false AND ${alias}.approval_status='approved' AND (${actor.role === "recruiter" ? `${alias}.owner_id=$1 OR ` : ""}EXISTS (SELECT 1 FROM jusoor_applications scoped_a JOIN jusoor_jobs scoped_j ON scoped_j.id=scoped_a.job_id WHERE scoped_a.talent_id=${alias}.id AND scoped_j.owner_id=$1 AND scoped_a.approval_status='approved' AND scoped_a.is_example=false AND scoped_j.approval_status='approved' AND scoped_j.is_example=false))`;
   return "FALSE AND $1::text IS NOT NULL";
 }
 export function jobScope(actor: Actor, alias = "j"): string {
@@ -66,7 +66,7 @@ export function jobScope(actor: Actor, alias = "j"): string {
 }
 export function applicationScope(actor: Actor, write = false, alias = "a"): string {
   if (actor.role === "admin") return `${alias}.is_example=false AND $1::text IS NOT NULL`;
-  if (actor.role === "employer" || actor.role === "recruiter") return `${alias}.is_example=false AND EXISTS (SELECT 1 FROM jusoor_jobs scoped_j JOIN jusoor_talents scoped_t ON scoped_t.id=${alias}.talent_id WHERE scoped_j.id=${alias}.job_id AND (scoped_j.owner_id=$1 ${actor.role === "recruiter" && !write ? "OR scoped_t.owner_id=$1" : ""}) AND scoped_j.is_example=false AND scoped_t.is_example=false)`;
+  if (actor.role === "employer" || actor.role === "recruiter") return `${alias}.is_example=false AND ${alias}.approval_status='approved' AND EXISTS (SELECT 1 FROM jusoor_jobs scoped_j JOIN jusoor_talents scoped_t ON scoped_t.id=${alias}.talent_id WHERE scoped_j.id=${alias}.job_id AND (scoped_j.owner_id=$1 ${actor.role === "recruiter" && !write ? "OR scoped_t.owner_id=$1" : ""}) AND scoped_j.is_example=false AND scoped_j.approval_status='approved' AND scoped_t.is_example=false AND scoped_t.approval_status='approved')`;
   if (actor.role === "candidate" && !write) return `${alias}.is_example=false AND EXISTS (SELECT 1 FROM jusoor_talents scoped_t JOIN jusoor_jobs scoped_j ON scoped_j.id=${alias}.job_id WHERE scoped_t.id=${alias}.talent_id AND scoped_t.owner_id=$1 AND scoped_t.is_example=false AND scoped_j.is_example=false)`;
   return "FALSE AND $1::text IS NOT NULL";
 }

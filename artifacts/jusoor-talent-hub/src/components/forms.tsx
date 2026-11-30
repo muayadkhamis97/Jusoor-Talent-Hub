@@ -1,8 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Download, FileText, Upload, X } from 'lucide-react';
+import { Download, FileText, ImagePlus, Upload, X } from 'lucide-react';
 import {
   useCreateTalent, useUpdateTalent, useCreateJob, useUpdateJob, useCreateApplication, useListTalents, getListTalentsQueryKey,
-  useRequestTalentCvUpload, useCompleteTalentCvUpload, type Talent, type Job, type TalentInput, type JobInput,
+  useRequestTalentCvUpload, useCompleteTalentCvUpload, useRequestTalentPhotoUpload, useCompleteTalentPhotoUpload,
+  type Talent, type Job, type TalentInput, type JobInput,
 } from '@workspace/api-client-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -28,10 +29,10 @@ export function Field({ label, error, children, hint }: { label: string; error?:
   );
 }
 
-function Submit({ busy, children }: { busy: boolean; children: ReactNode }) {
+function Submit({ busy, disabled = false, children }: { busy: boolean; disabled?: boolean; children: ReactNode }) {
   const { t } = useLanguage();
   return (
-    <button data-testid="button-submit" type="submit" disabled={busy}
+    <button data-testid="button-submit" type="submit" disabled={busy || disabled}
       className="w-full sm:w-auto rounded-full bg-clay px-6 py-2.5 text-sm font-medium text-primary-foreground transition hover:-translate-y-0.5 hover:shadow-md disabled:opacity-60 disabled:translate-y-0">
       {busy ? t('Saving…') : typeof children === 'string' ? t(children) : children}
     </button>
@@ -42,24 +43,29 @@ const emptyTalent: TalentInput = { name: '', role: '', location: '', category: '
 
 export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; talent?: Talent; onSaved?: (t: Talent) => void }) {
   const { t } = useLanguage();
+  const { role } = useAccount();
   const [v, setV] = useState<TalentInput>(emptyTalent);
   const [exp, setExp] = useState('0');
   const [skill, setSkill] = useState('');
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [cvError, setCvError] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoError, setPhotoError] = useState('');
   const [cvBusy, setCvBusy] = useState(false);
   const create = useCreateTalent();
   const update = useUpdateTalent();
   const requestCvUpload = useRequestTalentCvUpload();
   const completeCvUpload = useCompleteTalentCvUpload();
+  const requestPhotoUpload = useRequestTalentPhotoUpload();
+  const completePhotoUpload = useCompleteTalentPhotoUpload();
   const invalidate = useInvalidateAll();
   const { toast } = useToast();
 
   useEffect(() => {
     if (open) {
       const base = talent ? { name: talent.name, role: talent.role, location: talent.location, category: talent.category, skills: [...talent.skills], experience: talent.experience, bio: talent.bio, availability: talent.availability } : emptyTalent;
-      setV(base); setExp(String(base.experience)); setSkill(''); setErrs({}); setCvFile(null); setCvError('');
+      setV(base); setExp(String(base.experience)); setSkill(''); setErrs({}); setCvFile(null); setCvError(''); setPhotoFile(null); setPhotoError('');
     }
   }, [open, talent]);
 
@@ -81,7 +87,7 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
     if (!Number.isFinite(n) || n < 0 || n > 60 || exp === '') er.experience = 'Between 0 and 60.';
     setErrs(er);
     if (Object.keys(er).length) return;
-    setCvError('');
+    setCvError(''); setPhotoError('');
     const data = { ...v, name: v.name.trim(), role: v.role.trim(), location: v.location.trim(), experience: Math.round(n) };
     let saved: Talent;
     try {
@@ -90,32 +96,58 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
       toast({ title: t('Could not save profile'), description: t(errMsg(err)), variant: 'destructive' });
       return;
     }
-    if (cvFile) {
+    if (cvFile || photoFile) {
       setCvBusy(true);
+      let uploadingAsset: 'cv' | 'photo' = cvFile ? 'cv' : 'photo';
       try {
-        const extension = cvFile.name.toLowerCase().match(/\.[^.]+$/)?.[0];
-        const contentType = extension === '.pdf' ? 'application/pdf'
-          : extension === '.doc' ? 'application/msword'
-          : extension === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          : '';
-        if (!contentType || cvFile.size < 1 || cvFile.size > 10 * 1024 * 1024) {
-          throw new Error('Choose a PDF, DOC, or DOCX file up to 10 MB.');
+        if (cvFile) {
+          const extension = cvFile.name.toLowerCase().match(/\.[^.]+$/)?.[0];
+          const contentType = extension === '.pdf' ? 'application/pdf'
+            : extension === '.doc' ? 'application/msword'
+            : extension === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : '';
+          if (!contentType || cvFile.size < 1 || cvFile.size > 10 * 1024 * 1024) {
+            throw new Error('Choose a PDF, DOC, or DOCX file up to 10 MB.');
+          }
+          const upload = await requestCvUpload.mutateAsync({
+            id: saved.id,
+            data: { name: cvFile.name, size: cvFile.size, contentType },
+          });
+          const uploaded = await fetch(upload.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': contentType },
+            body: cvFile,
+          });
+          if (!uploaded.ok) throw new Error('The CV file could not be uploaded. Please try again.');
+          await completeCvUpload.mutateAsync({ id: saved.id, data: { uploadId: upload.uploadId } });
         }
-        const upload = await requestCvUpload.mutateAsync({
-          id: saved.id,
-          data: { name: cvFile.name, size: cvFile.size, contentType },
-        });
-        const uploaded = await fetch(upload.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': contentType },
-          body: cvFile,
-        });
-        if (!uploaded.ok) throw new Error('The CV file could not be uploaded. Please try again.');
-        await completeCvUpload.mutateAsync({ id: saved.id, data: { uploadId: upload.uploadId } });
+        if (photoFile) {
+          uploadingAsset = 'photo';
+          const extension = photoFile.name.toLowerCase().match(/\.[^.]+$/)?.[0];
+          const contentType = extension === '.png' ? 'image/png'
+            : extension === '.jpg' || extension === '.jpeg' ? 'image/jpeg'
+            : extension === '.webp' ? 'image/webp'
+            : '';
+          if (!contentType || photoFile.size < 1 || photoFile.size > 5 * 1024 * 1024) {
+            throw new Error('Choose a PNG, JPG, or WEBP image up to 5 MB.');
+          }
+          const upload = await requestPhotoUpload.mutateAsync({
+            id: saved.id,
+            data: { name: photoFile.name, size: photoFile.size, contentType },
+          });
+          const uploaded = await fetch(upload.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': contentType },
+            body: photoFile,
+          });
+          if (!uploaded.ok) throw new Error('The profile photo could not be uploaded. Please try again.');
+          await completePhotoUpload.mutateAsync({ id: saved.id, data: { uploadId: upload.uploadId } });
+        }
       } catch (err) {
-        setCvError(errMsg(err));
+        if (uploadingAsset === 'photo') setPhotoError(errMsg(err));
+        else setCvError(errMsg(err));
         await invalidate();
-        toast({ title: t('Profile saved, CV upload failed'), description: t(errMsg(err)), variant: 'destructive' });
+        toast({ title: t('Profile saved, file upload failed'), description: t(errMsg(err)), variant: 'destructive' });
         if (!talent) {
           onOpenChange(false);
           onSaved?.(saved);
@@ -127,7 +159,11 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
     }
     try {
       await invalidate();
-      toast({ title: t(talent ? 'Profile updated' : 'Profile created'), description: `${saved.name} ${t('is saved privately.')}` });
+      const approvalAfterSave = (cvFile || photoFile) && role !== 'admin' ? 'pending' : saved.approvalStatus;
+      toast({
+        title: t(talent ? 'Profile updated' : 'Profile created'),
+        description: approvalAfterSave === 'pending' ? t('Your profile must be approved before you can apply.') : `${saved.name} ${t('is saved privately.')}`,
+      });
       onOpenChange(false);
       onSaved?.(saved);
     } catch (err) {
@@ -140,7 +176,7 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-light">{t(talent ? 'Edit profile' : 'Add a talent profile')}</DialogTitle>
-          <DialogDescription>{t('Creates a private profile, not a login account. Employers see it only when it is submitted to their jobs. Invite the person separately if they need to sign in.')}</DialogDescription>
+          <DialogDescription>{t('Creates a private profile, not a login account. Candidate profiles need admin approval before applying. Invite the person separately if they need to sign in.')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" error={errs.name}><input data-testid="input-name" maxLength={120} className={fieldCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder={t('Example: Layla Haddad')} /></Field>
@@ -176,6 +212,25 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
           <div className="sm:col-span-2">
             <Field label="Bio" hint={`${v.bio.length}/3000`}>
               <textarea data-testid="input-bio" maxLength={3000} rows={4} className={fieldCls} value={v.bio} onChange={(e) => setV({ ...v, bio: e.target.value })} placeholder={t("What they do best, and what they're looking for next.")} />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Profile photo" hint="PNG, JPG, or WEBP up to 5 MB. Only authorized people can see it.">
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-dashed p-4">
+                {talent?.hasPhoto && (
+                  <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/talents/${talent.id}/photo`}
+                    alt={talent.name} className="h-16 w-16 rounded-full border object-cover" />
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm transition hover:bg-muted">
+                  <ImagePlus className="h-4 w-4" />
+                  {photoFile ? photoFile.name : t(talent?.hasPhoto ? 'Replace photo' : 'Upload photo')}
+                  <input data-testid="input-profile-photo" type="file" className="sr-only"
+                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                    disabled={cvBusy || create.isPending || update.isPending}
+                    onChange={(e) => { setPhotoFile(e.target.files?.[0] ?? null); setPhotoError(''); }} />
+                </label>
+                {photoError && <p role="alert" className="w-full text-sm text-destructive">{t(photoError)}</p>}
+              </div>
             </Field>
           </div>
           <div className="sm:col-span-2">
@@ -237,7 +292,10 @@ export function JobDialog({ open, onOpenChange, job, onSaved }: { open: boolean;
     try {
       const saved = job ? await update.mutateAsync({ id: job.id, data }) : await create.mutateAsync({ data });
       await invalidate();
-      toast({ title: t(job ? 'Opening updated' : 'Opening posted'), description: `${saved.title} · ${saved.company}` });
+      toast({
+        title: t(job ? 'Opening updated' : 'Opening submitted'),
+        description: saved.approvalStatus === 'pending' ? t('This opening stays private until an admin approves it.') : `${saved.title} · ${saved.company}`,
+      });
       onOpenChange(false);
       onSaved?.(saved);
     } catch (err) {
@@ -250,7 +308,7 @@ export function JobDialog({ open, onOpenChange, job, onSaved }: { open: boolean;
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-2xl sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-3xl font-light">{t(job ? 'Edit opening' : 'Post an opening')}</DialogTitle>
-          <DialogDescription>{t('Open roles are listed publicly. Closed roles stay visible only to you and Jusoor recruiters.')}</DialogDescription>
+          <DialogDescription>{t('Open roles become public after admin approval. Closed roles stay visible only to you and Jusoor recruiters.')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field label="Title" error={errs.title}><input data-testid="input-title" maxLength={150} className={fieldCls} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder={t('Lead backend engineer')} /></Field>
@@ -289,6 +347,7 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
   const { t } = useLanguage();
   const { role, can } = useAccount();
   const { data: talents, isLoading, error: listError } = useListTalents({ query: { queryKey: getListTalentsQueryKey(), enabled: open && can.apply } });
+  const approvedTalents = (talents ?? []).filter((talent) => talent.approvalStatus === 'approved');
   const [talentId, setTalentId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -301,10 +360,12 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!talentId) return setError('Choose a talent profile to put forward.');
+    if (!approvedTalents.some((talent) => talent.id === talentId)) return setError('Your profile must be approved before you can apply.');
+    if (job.status !== 'Open' || job.approvalStatus !== 'approved') return setError('This job is not available for applications.');
     try {
       await create.mutateAsync({ data: { talentId, jobId: job.id, notes: notes.trim() } });
       await invalidate();
-      toast({ title: t('Application sent'), description: t('Track its progress from your workspace.') });
+      toast({ title: t('Application sent'), description: t('Your application is waiting for admin review.') });
       onOpenChange(false);
     } catch (err) {
       setError(errMsg(err));
@@ -324,7 +385,9 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
             {isLoading && <p className="text-sm text-muted-foreground">{t('Loading profiles…')}</p>}
             {listError && <p className="text-sm text-destructive">{t(errMsg(listError))}</p>}
             {talents?.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t(role === 'candidate' ? 'You need a profile before you can apply.' : 'No talent profiles yet.')} <Link href="/workspace" className="text-clay underline">{t('Create one in your workspace')}</Link>.</p>}
-            {talents?.map((talent) => {
+            {talents && talents.length > 0 && approvedTalents.length === 0 && <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{t('Your profile must be approved before you can apply.')}</p>}
+            {talents?.some((talent) => talent.approvalStatus === 'pending') && approvedTalents.length > 0 && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">{t('Pending profiles cannot be used for applications.')}</p>}
+            {approvedTalents.map((talent) => {
               const applied = existingTalentIds.includes(talent.id);
               return (
                 <button type="button" key={talent.id} disabled={applied} data-testid={`option-talent-${talent.id}`} onClick={() => { setTalentId(talent.id); setError(''); }}
@@ -343,7 +406,7 @@ export function ApplyDialog({ open, onOpenChange, job, presetTalentId, existingT
             <textarea data-testid="input-notes" maxLength={3000} rows={3} className={fieldCls} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('Why this role, and why now.')} />
           </Field>
           {error && <p data-testid="text-apply-error" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          <div className="flex justify-end"><Submit busy={create.isPending}>{t('Submit application')}</Submit></div>
+          <div className="flex justify-end"><Submit busy={create.isPending} disabled={approvedTalents.length === 0 || job.approvalStatus !== 'approved' || job.status !== 'Open'}>{t('Submit application')}</Submit></div>
         </form>
       </DialogContent>
     </Dialog>

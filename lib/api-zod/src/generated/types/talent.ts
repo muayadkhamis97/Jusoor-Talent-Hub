@@ -5,12 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { ApprovalStatus } from './approvalStatus';
 import type { TalentInput } from './talentInput';
 
 export type Talent = TalentInput & ({
   id: number;
   createdAt: string;
   canManage: boolean;
+  approvalStatus: ApprovalStatus;
   /** @nullable */
   cvName: string | null;
   /** @nullable */
@@ -18,4 +20,11 @@ export type Talent = TalentInput & ({
   /** @nullable */
   cvContentType: string | null;
   hasCv: boolean;
+  /** @nullable */
+  photoName: string | null;
+  /** @nullable */
+  photoSize: number | null;
+  /** @nullable */
+  photoContentType: string | null;
+  hasPhoto: boolean;
 });

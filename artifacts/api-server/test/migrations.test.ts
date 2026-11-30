@@ -43,6 +43,10 @@ test("fresh database schema initializes repeatedly with defaults, constraints an
     await migrateAccounts(undefined, client);
     await migrateAccounts(undefined, client);
     assert.equal((await client.query("SELECT to_regclass('jusoor_owner_handoff_audit') AS name")).rows[0].name, "jusoor_owner_handoff_audit");
+    assert.equal((await client.query("SELECT to_regclass('jusoor_media_uploads') AS name")).rows[0].name, "jusoor_media_uploads");
+    assert.equal((await client.query("SELECT to_regclass('jusoor_employer_profiles') AS name")).rows[0].name, "jusoor_employer_profiles");
+    const talentColumns = (await client.query("SELECT column_name FROM information_schema.columns WHERE table_name='jusoor_talents'")).rows.map((row: { column_name: string }) => row.column_name);
+    for (const column of ["cv_path","cv_name","cv_size","cv_content_type","photo_path","photo_name","photo_size","photo_content_type"]) assert(talentColumns.includes(column));
     await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
       VALUES ('owner-fixture','member-fixture','talent','recruiter')`);
     await client.query(`INSERT INTO jusoor_owner_handoff_audit
@@ -82,10 +86,15 @@ test("legacy records and existing ownership survive repeated migration runs", as
     await client.query("INSERT INTO jusoor_accounts(user_id,role) VALUES ('fixture-candidate','candidate'),('fixture-employer','employer')");
     await client.query("UPDATE jusoor_talents SET owner_id='fixture-candidate' WHERE id=$1",[t.id]);
     await client.query("UPDATE jusoor_jobs SET owner_id='fixture-employer' WHERE id=$1",[j.id]);
+    await client.query("UPDATE jusoor_talents SET cv_name='retained-resume.pdf',photo_name='retained-photo.png' WHERE id=$1",[t.id]);
+    await client.query(`INSERT INTO jusoor_employer_profiles(owner_id,logo_path,logo_name,logo_size,logo_content_type)
+      VALUES ('fixture-employer','/objects/jusoor-media/employer-logo/fixture','retained-logo.png',2048,'image/png')`);
     await client.query("UPDATE jusoor_applications SET cover_note='Candidate submission' WHERE id=$1",[a.id]);
     await migrateAccounts(undefined, client);
     assert.equal((await client.query("SELECT owner_id,bio FROM jusoor_talents WHERE id=$1",[t.id])).rows[0].owner_id, "fixture-candidate");
     assert.equal((await client.query("SELECT owner_id FROM jusoor_jobs WHERE id=$1",[j.id])).rows[0].owner_id, "fixture-employer");
+    assert.deepEqual((await client.query("SELECT cv_name,photo_name FROM jusoor_talents WHERE id=$1",[t.id])).rows[0], {cv_name:"retained-resume.pdf",photo_name:"retained-photo.png"});
+    assert.equal((await client.query("SELECT logo_name FROM jusoor_employer_profiles WHERE owner_id='fixture-employer'")).rows[0].logo_name, "retained-logo.png");
     assert.deepEqual((await client.query("SELECT notes,cover_note FROM jusoor_applications WHERE id=$1",[a.id])).rows[0], {notes:"Private legacy notes",cover_note:"Candidate submission"});
     assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_activity")).rows[0].n,1);
   });

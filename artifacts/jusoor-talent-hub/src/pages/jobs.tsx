@@ -62,8 +62,12 @@ export default function JobsPage() {
           <div className="space-y-3">
             {list.map((j, i) => (
               <Link key={j.id} href={`/jobs/${j.id}`} data-testid={`card-job-${j.id}`}
-                className={cn('rise group grid gap-4 rounded-2xl border bg-card p-5 md:p-6 transition duration-300 hover:shadow-lg hover:border-clay/40 md:grid-cols-[1fr_auto] md:items-center', j.status === 'Closed' && 'opacity-70')}
+                className={cn('rise group flex flex-col gap-4 rounded-2xl border bg-card p-5 transition duration-300 hover:shadow-lg hover:border-clay/40 md:flex-row md:items-center md:p-6', j.status === 'Closed' && 'opacity-70')}
                 style={{ animationDelay: `${Math.min(i, 10) * 45}ms` }}>
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                  <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border bg-white text-sm font-medium text-muted-foreground">
+                    {j.companyLogoUrl ? <img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${j.companyLogoUrl}`} alt="" className="h-full w-full object-contain p-1" /> : j.company.slice(0, 1).toUpperCase()}
+                  </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <CategoryTag c={j.category} />
@@ -73,6 +77,7 @@ export default function JobsPage() {
                   </div>
                   <p className="mt-2 font-display text-2xl md:text-3xl font-light transition group-hover:text-clay">{j.title}</p>
                   <p className="mt-1 text-sm text-foreground/70">{j.company} · {j.location}{j.salary && <> · <span className="font-mono text-xs">{j.salary}</span></>}</p>
+                </div>
                 </div>
                 <div className="flex items-center gap-6 md:justify-end">
                   {j.canManage && <div className="text-right" data-testid={`text-app-count-${j.id}`}><p className="font-display text-2xl">{j.applicationCount}</p><p className="text-[11px] text-muted-foreground">{t('applications')}</p></div>}

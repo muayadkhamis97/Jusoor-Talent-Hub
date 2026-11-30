@@ -1,5 +1,4 @@
 @layer theme, base, clerk, components, utilities;
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..700&family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Arabic:wght@300;400;500;600;700&display=swap');
 @layer theme, base, clerk, components, utilities;
 @import 'tailwindcss';
 @import '@clerk/themes/shadcn.css';
@@ -110,8 +109,8 @@
   --clay: 355 71% 44%;
   --sand: 0 0% 98%;
 
-  --app-font-sans: 'Bricolage Grotesque', system-ui, sans-serif;
-  --app-font-serif: 'Fraunces', Georgia, serif;
+  --app-font-sans: 'Manrope', system-ui, sans-serif;
+  --app-font-serif: 'Manrope', system-ui, sans-serif;
   --app-font-mono: 'JetBrains Mono', Menlo, monospace;
   --radius: 0.85rem;
   --shadow-sm: 0 1px 2px hsl(20 40% 20% / 0.06);
@@ -172,7 +171,7 @@
 @layer base {
   * { @apply border-border; }
   body { @apply font-sans antialiased bg-background text-foreground; }
-  h1, h2, h3, .font-display { font-family: var(--app-font-serif); font-optical-sizing: auto; }
+  h1, h2, h3, .font-display { font-family: var(--app-font-serif); }
 }
 
 html[dir="rtl"] {

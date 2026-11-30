@@ -25,6 +25,9 @@ import type {
   Activity,
   AdminAccount,
   AdminAccountUpdate,
+  AdminApprovalDecision,
+  AdminApprovalResult,
+  AdminApprovals,
   AdminInvite,
   AdminInviteInput,
   AdminOverview,
@@ -32,9 +35,11 @@ import type {
   Application,
   ApplicationInput,
   ApplicationUpdate,
+  EmployerProfile,
   ExportAdminRoleChangesParams,
   GetAdminRoleChangesParams,
   HealthStatus,
+  ImageUploadInput,
   Job,
   JobInput,
   LegacyAccount,
@@ -145,6 +150,165 @@ export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOv
 
 
 
+
+export const getGetAdminApprovalsUrl = () => {
+
+
+
+
+  return `/api/admin/approvals`
+}
+
+/**
+ * Returns owned, non-example jobs, talent profiles, and applications waiting for review.
+ */
+export const getAdminApprovals = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminApprovals> => {
+
+  return customFetch<AdminApprovals>(getGetAdminApprovalsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminApprovalsQueryKey = () => {
+    return [
+    `/api/admin/approvals`
+    ] as const;
+    }
+
+
+export const getGetAdminApprovalsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminApprovals>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminApprovalsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminApprovals>>> = ({ signal }) => getAdminApprovals({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminApprovals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminApprovalsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminApprovals>>>
+export type GetAdminApprovalsQueryError = ErrorType<void>
+
+
+
+export function useGetAdminApprovals<TData = Awaited<ReturnType<typeof getAdminApprovals>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminApprovalsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewAdminApprovalUrl = (kind: 'talents' | 'jobs' | 'applications',
+    id: number,) => {
+
+
+
+
+  return `/api/admin/approvals/${kind}/${id}`
+}
+
+export const reviewAdminApproval = async (kind: 'talents' | 'jobs' | 'applications',
+    id: number,
+    adminApprovalDecision: AdminApprovalDecision, options?: Parameters<typeof customFetch>[1]): Promise<AdminApprovalResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdminApprovalResult>(getReviewAdminApprovalUrl(kind,id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adminApprovalDecision)
+  }
+);}
+
+
+
+
+
+export const getReviewAdminApprovalMutationKey = () => ['reviewAdminApproval'] as const;
+
+export const getReviewAdminApprovalMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAdminApproval>>, TError,ReviewAdminApprovalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAdminApproval>>, TError,ReviewAdminApprovalMutationVariables, TContext> => {
+
+const mutationKey = getReviewAdminApprovalMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAdminApproval>>, ReviewAdminApprovalMutationVariables> = (props) => {
+          const {kind,id,data} = props ?? {};
+
+          return  reviewAdminApproval(kind,id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewAdminApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAdminApproval>>>
+    export type ReviewAdminApprovalMutationBody = BodyType<AdminApprovalDecision>
+    export type ReviewAdminApprovalMutationError = ErrorType<void>
+    export type ReviewAdminApprovalMutationVariables = {kind: 'talents' | 'jobs' | 'applications';id: number;data: BodyType<AdminApprovalDecision>}
+
+    export const useReviewAdminApproval = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAdminApproval>>, TError,ReviewAdminApprovalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewAdminApproval>>,
+        TError,
+        ReviewAdminApprovalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReviewAdminApprovalMutationOptions(options));
+    }
 
 export const getGetAdminRoleChangesUrl = (params?: GetAdminRoleChangesParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -1379,6 +1543,629 @@ export function useDownloadTalentCv<TData = Awaited<ReturnType<typeof downloadTa
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getDownloadTalentCvQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRequestTalentPhotoUploadUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/photo/upload-url`
+}
+
+export const requestTalentPhotoUpload = async (id: number,
+    imageUploadInput: ImageUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TalentCvUploadUrl>(getRequestTalentPhotoUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(imageUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestTalentPhotoUploadMutationKey = () => ['requestTalentPhotoUpload'] as const;
+
+export const getRequestTalentPhotoUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentPhotoUpload>>, TError,RequestTalentPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestTalentPhotoUpload>>, TError,RequestTalentPhotoUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestTalentPhotoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestTalentPhotoUpload>>, RequestTalentPhotoUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestTalentPhotoUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestTalentPhotoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestTalentPhotoUpload>>>
+    export type RequestTalentPhotoUploadMutationBody = BodyType<ImageUploadInput>
+    export type RequestTalentPhotoUploadMutationError = ErrorType<void>
+    export type RequestTalentPhotoUploadMutationVariables = {id: number;data: BodyType<ImageUploadInput>}
+
+    export const useRequestTalentPhotoUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentPhotoUpload>>, TError,RequestTalentPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestTalentPhotoUpload>>,
+        TError,
+        RequestTalentPhotoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestTalentPhotoUploadMutationOptions(options));
+    }
+
+export const getCompleteTalentPhotoUploadUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/photo/complete`
+}
+
+export const completeTalentPhotoUpload = async (id: number,
+    talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCv> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TalentCv>(getCompleteTalentPhotoUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(talentCvUploadCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteTalentPhotoUploadMutationKey = () => ['completeTalentPhotoUpload'] as const;
+
+export const getCompleteTalentPhotoUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTalentPhotoUpload>>, TError,CompleteTalentPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeTalentPhotoUpload>>, TError,CompleteTalentPhotoUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteTalentPhotoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeTalentPhotoUpload>>, CompleteTalentPhotoUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  completeTalentPhotoUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteTalentPhotoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeTalentPhotoUpload>>>
+    export type CompleteTalentPhotoUploadMutationBody = BodyType<TalentCvUploadCompleteInput>
+    export type CompleteTalentPhotoUploadMutationError = ErrorType<void>
+    export type CompleteTalentPhotoUploadMutationVariables = {id: number;data: BodyType<TalentCvUploadCompleteInput>}
+
+    export const useCompleteTalentPhotoUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTalentPhotoUpload>>, TError,CompleteTalentPhotoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeTalentPhotoUpload>>,
+        TError,
+        CompleteTalentPhotoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteTalentPhotoUploadMutationOptions(options));
+    }
+
+export const getDownloadTalentPhotoUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/photo`
+}
+
+/**
+ * Streams a private photo only to users authorized to view that talent profile.
+ */
+export const downloadTalentPhoto = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadTalentPhotoUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadTalentPhotoQueryKey = (id: number,) => {
+    return [
+    `/api/talents/${id}/photo`
+    ] as const;
+    }
+
+
+export const getDownloadTalentPhotoQueryOptions = <TData = Awaited<ReturnType<typeof downloadTalentPhoto>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentPhoto>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadTalentPhotoQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadTalentPhoto>>> = ({ signal }) => downloadTalentPhoto(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadTalentPhoto>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadTalentPhotoQueryResult = NonNullable<Awaited<ReturnType<typeof downloadTalentPhoto>>>
+export type DownloadTalentPhotoQueryError = ErrorType<void>
+
+
+
+export function useDownloadTalentPhoto<TData = Awaited<ReturnType<typeof downloadTalentPhoto>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentPhoto>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadTalentPhotoQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetEmployerProfileUrl = () => {
+
+
+
+
+  return `/api/employer/profile`
+}
+
+export const getEmployerProfile = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmployerProfile> => {
+
+  return customFetch<EmployerProfile>(getGetEmployerProfileUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEmployerProfileQueryKey = () => {
+    return [
+    `/api/employer/profile`
+    ] as const;
+    }
+
+
+export const getGetEmployerProfileQueryOptions = <TData = Awaited<ReturnType<typeof getEmployerProfile>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmployerProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEmployerProfileQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEmployerProfile>>> = ({ signal }) => getEmployerProfile({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmployerProfile>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEmployerProfileQueryResult = NonNullable<Awaited<ReturnType<typeof getEmployerProfile>>>
+export type GetEmployerProfileQueryError = ErrorType<void>
+
+
+
+export function useGetEmployerProfile<TData = Awaited<ReturnType<typeof getEmployerProfile>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmployerProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEmployerProfileQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRequestEmployerLogoUploadUrl = () => {
+
+
+
+
+  return `/api/employer/profile/logo/upload-url`
+}
+
+export const requestEmployerLogoUpload = async (imageUploadInput: ImageUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TalentCvUploadUrl>(getRequestEmployerLogoUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(imageUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestEmployerLogoUploadMutationKey = () => ['requestEmployerLogoUpload'] as const;
+
+export const getRequestEmployerLogoUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestEmployerLogoUpload>>, TError,RequestEmployerLogoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestEmployerLogoUpload>>, TError,RequestEmployerLogoUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestEmployerLogoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestEmployerLogoUpload>>, RequestEmployerLogoUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  requestEmployerLogoUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestEmployerLogoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestEmployerLogoUpload>>>
+    export type RequestEmployerLogoUploadMutationBody = BodyType<ImageUploadInput>
+    export type RequestEmployerLogoUploadMutationError = ErrorType<void>
+    export type RequestEmployerLogoUploadMutationVariables = {data: BodyType<ImageUploadInput>}
+
+    export const useRequestEmployerLogoUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestEmployerLogoUpload>>, TError,RequestEmployerLogoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestEmployerLogoUpload>>,
+        TError,
+        RequestEmployerLogoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestEmployerLogoUploadMutationOptions(options));
+    }
+
+export const getCompleteEmployerLogoUploadUrl = () => {
+
+
+
+
+  return `/api/employer/profile/logo/complete`
+}
+
+export const completeEmployerLogoUpload = async (talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<EmployerProfile> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<EmployerProfile>(getCompleteEmployerLogoUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(talentCvUploadCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteEmployerLogoUploadMutationKey = () => ['completeEmployerLogoUpload'] as const;
+
+export const getCompleteEmployerLogoUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeEmployerLogoUpload>>, TError,CompleteEmployerLogoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeEmployerLogoUpload>>, TError,CompleteEmployerLogoUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteEmployerLogoUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeEmployerLogoUpload>>, CompleteEmployerLogoUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  completeEmployerLogoUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteEmployerLogoUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeEmployerLogoUpload>>>
+    export type CompleteEmployerLogoUploadMutationBody = BodyType<TalentCvUploadCompleteInput>
+    export type CompleteEmployerLogoUploadMutationError = ErrorType<void>
+    export type CompleteEmployerLogoUploadMutationVariables = {data: BodyType<TalentCvUploadCompleteInput>}
+
+    export const useCompleteEmployerLogoUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeEmployerLogoUpload>>, TError,CompleteEmployerLogoUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeEmployerLogoUpload>>,
+        TError,
+        CompleteEmployerLogoUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteEmployerLogoUploadMutationOptions(options));
+    }
+
+export const getDownloadEmployerLogoUrl = () => {
+
+
+
+
+  return `/api/employer/profile/logo`
+}
+
+/**
+ * Streams the signed-in employer's logo.
+ */
+export const downloadEmployerLogo = async ( options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadEmployerLogoUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadEmployerLogoQueryKey = () => {
+    return [
+    `/api/employer/profile/logo`
+    ] as const;
+    }
+
+
+export const getDownloadEmployerLogoQueryOptions = <TData = Awaited<ReturnType<typeof downloadEmployerLogo>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadEmployerLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadEmployerLogoQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadEmployerLogo>>> = ({ signal }) => downloadEmployerLogo({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadEmployerLogo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadEmployerLogoQueryResult = NonNullable<Awaited<ReturnType<typeof downloadEmployerLogo>>>
+export type DownloadEmployerLogoQueryError = ErrorType<void>
+
+
+
+export function useDownloadEmployerLogo<TData = Awaited<ReturnType<typeof downloadEmployerLogo>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadEmployerLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadEmployerLogoQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDownloadJobCompanyLogoUrl = (id: number,) => {
+
+
+
+
+  return `/api/jobs/${id}/company-logo`
+}
+
+/**
+ * Publicly serves the logo for a public open job.
+ */
+export const downloadJobCompanyLogo = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadJobCompanyLogoUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadJobCompanyLogoQueryKey = (id: number,) => {
+    return [
+    `/api/jobs/${id}/company-logo`
+    ] as const;
+    }
+
+
+export const getDownloadJobCompanyLogoQueryOptions = <TData = Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadJobCompanyLogoQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadJobCompanyLogo>>> = ({ signal }) => downloadJobCompanyLogo(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadJobCompanyLogoQueryResult = NonNullable<Awaited<ReturnType<typeof downloadJobCompanyLogo>>>
+export type DownloadJobCompanyLogoQueryError = ErrorType<void>
+
+
+
+export function useDownloadJobCompanyLogo<TData = Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadJobCompanyLogoQueryOptions(id,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
