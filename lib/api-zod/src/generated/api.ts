@@ -186,7 +186,11 @@ export const ListTalentsResponseItem = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "cvName": zod.string().nullable(),
+  "cvSize": zod.number().int().nullable(),
+  "cvContentType": zod.string().nullable(),
+  "hasCv": zod.boolean()
 }))
 export const ListTalentsResponse = zod.array(ListTalentsResponseItem)
 
@@ -244,7 +248,11 @@ export const CreateTalentResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "cvName": zod.string().nullable(),
+  "cvSize": zod.number().int().nullable(),
+  "cvContentType": zod.string().nullable(),
+  "hasCv": zod.boolean()
 }))
 
 
@@ -305,7 +313,11 @@ export const UpdateTalentResponse = zod.object({
 }).and(zod.object({
   "id": zod.number().int(),
   "createdAt": zod.string(),
-  "canManage": zod.boolean()
+  "canManage": zod.boolean(),
+  "cvName": zod.string().nullable(),
+  "cvSize": zod.number().int().nullable(),
+  "cvContentType": zod.string().nullable(),
+  "hasCv": zod.boolean()
 }))
 
 
@@ -314,6 +326,56 @@ export const DeleteTalentParams = zod.object({
 })
 
 export const DeleteTalentResponse = zod.void()
+
+
+export const RequestTalentCvUploadParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const requestTalentCvUploadBodyNameMax = 180;
+
+export const requestTalentCvUploadBodySizeMax = 10485760;
+
+
+
+export const RequestTalentCvUploadBody = zod.object({
+  "name": zod.string().min(1).max(requestTalentCvUploadBodyNameMax),
+  "size": zod.number().int().min(1).max(requestTalentCvUploadBodySizeMax),
+  "contentType": zod.enum(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+})
+
+export const RequestTalentCvUploadResponse = zod.object({
+  "uploadUrl": zod.string().url(),
+  "uploadId": zod.number().int()
+})
+
+
+export const CompleteTalentCvUploadParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+
+
+
+export const CompleteTalentCvUploadBody = zod.object({
+  "uploadId": zod.number().int().min(1)
+})
+
+export const CompleteTalentCvUploadResponse = zod.object({
+  "name": zod.string(),
+  "size": zod.number().int(),
+  "contentType": zod.string()
+})
+
+
+/**
+ * Streams a CV only to the profile owner or recruitment users authorized to view that profile.
+ */
+export const DownloadTalentCvParams = zod.object({
+  "id": zod.coerce.number().int()
+})
+
+export const DownloadTalentCvResponse = zod.unknown()
 
 
 /**

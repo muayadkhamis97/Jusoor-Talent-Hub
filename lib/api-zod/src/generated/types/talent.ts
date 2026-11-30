@@ -7,8 +7,15 @@
  */
 import type { TalentInput } from './talentInput';
 
-export type Talent = TalentInput & {
+export type Talent = TalentInput & ({
   id: number;
   createdAt: string;
   canManage: boolean;
-};
+  /** @nullable */
+  cvName: string | null;
+  /** @nullable */
+  cvSize: number | null;
+  /** @nullable */
+  cvContentType: string | null;
+  hasCv: boolean;
+});

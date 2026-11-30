@@ -1,8 +1,11 @@
 import { Router, type IRouter } from "express";
+import type { File } from "@google-cloud/storage";
 import { pool } from "@workspace/db";
 import {
   CreateTalentBody, UpdateTalentBody, UpdateTalentParams, DeleteTalentParams,
   ListTalentsResponse, CreateTalentResponse, UpdateTalentResponse,
+  RequestTalentCvUploadBody, RequestTalentCvUploadResponse,
+  CompleteTalentCvUploadBody, CompleteTalentCvUploadResponse,
   CreateJobBody, UpdateJobBody, UpdateJobParams, DeleteJobParams,
   ListJobsResponse, CreateJobResponse, UpdateJobResponse,
   CreateApplicationBody, UpdateApplicationBody, UpdateApplicationParams, DeleteApplicationParams,
@@ -15,11 +18,35 @@ import {
   isConfiguredOwner, requireRoles, talentScope, type Actor, type IdentityResolver,
 } from "../lib/jusoor-access";
 import { resolveAccount, verifiedPrimaryEmail, type VerifiedEmail } from "../lib/account-enrollment";
+import { createPrivateCvUpload, getPrivateCvFile } from "../lib/privateCvStorage";
 import adminRouter from "./jusoor-admin";
 
-const talentSelect = `SELECT t.*, t.created_at::text AS "createdAt" FROM jusoor_talents t`;
+const talentSelect = `SELECT t.*, t.created_at::text AS "createdAt",
+ t.cv_name AS "cvName", t.cv_size AS "cvSize", t.cv_content_type AS "cvContentType",
+ (t.cv_path IS NOT NULL) AS "hasCv" FROM jusoor_talents t`;
 const jobSelect = `SELECT j.*, j.created_at::text AS "createdAt",
  (SELECT count(*)::int FROM jusoor_applications a WHERE a.job_id=j.id AND a.is_example=false) AS "applicationCount" FROM jusoor_jobs j`;
+
+export type CvStorage = {
+  createUpload: typeof createPrivateCvUpload;
+  getFile: typeof getPrivateCvFile;
+};
+const defaultCvStorage: CvStorage = { createUpload: createPrivateCvUpload, getFile: getPrivateCvFile };
+const CV_CONTENT_TYPES: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+const MAX_CV_SIZE = 10 * 1024 * 1024;
+
+function safeCvName(rawName: string): string {
+  return rawName.normalize("NFKC").replace(/[\u0000-\u001f\u007f/\\]/g, "_").trim().slice(0, 180) || "resume.pdf";
+}
+
+function cvContentType(name: string): string | null {
+  const extension = name.toLowerCase().match(/\.[^.]+$/)?.[0];
+  return extension ? CV_CONTENT_TYPES[extension] ?? null : null;
+}
 function appSelect(actor: Actor) {
   // Recruiter notes and a candidate's submitted cover note are separate fields.
   return `SELECT a.id, a.talent_id AS "talentId", a.job_id AS "jobId", a.stage,
@@ -54,7 +81,11 @@ const talentFields = ["name", "role", "location", "category", "skills", "experie
 const jobFields = ["title", "company", "location", "type", "category", "salary", "description", "status"];
 
 // Identity is injectable only for isolated HTTP authorization tests. Production always uses Clerk.
-export function createJusoorRouter(identity: IdentityResolver = clerkIdentity, verifiedEmail: VerifiedEmail = verifiedPrimaryEmail): IRouter {
+export function createJusoorRouter(
+  identity: IdentityResolver = clerkIdentity,
+  verifiedEmail: VerifiedEmail = verifiedPrimaryEmail,
+  cvStorage: CvStorage = defaultCvStorage,
+): IRouter {
   const router: IRouter = Router();
   router.use(loadActor(identity));
   router.use("/admin", adminRouter);
@@ -125,6 +156,126 @@ export function createJusoorRouter(identity: IdentityResolver = clerkIdentity, v
       res.status(404).json({ error: "Talent not found." }); return;
     }
     res.json(UpdateTalentResponse.parse(managed((await pool.query(`${talentSelect} WHERE t.id=$1`, [id])).rows[0], actor, "talent")));
+  });
+
+  router.post("/talents/:id/cv/upload-url", requireRoles("candidate", "recruiter", "admin"), async (req, res): Promise<void> => {
+    const actor = actorOf(res)!;
+    const params = UpdateTalentParams.safeParse(req.params);
+    const parsed = RequestTalentCvUploadBody.safeParse(req.body);
+    if (!params.success || !parsed.success) { res.status(400).json({ error: "Invalid CV upload details." }); return; }
+    const name = safeCvName(parsed.data.name);
+    const contentType = cvContentType(name);
+    if (!contentType || parsed.data.contentType !== contentType || parsed.data.size > MAX_CV_SIZE) {
+      res.status(400).json({ error: "Upload a PDF, DOC, or DOCX file up to 10 MB." }); return;
+    }
+    const talentId = params.data.id;
+    const owned = await pool.query(
+      `SELECT t.id FROM jusoor_talents t WHERE t.id=$2 AND (${talentScope(actor, "t", true)})`,
+      [actor.userId, talentId],
+    );
+    if (!owned.rows[0]) { res.status(404).json({ error: "Talent profile not found." }); return; }
+    try {
+      await pool.query("DELETE FROM jusoor_cv_uploads WHERE expires_at < now()");
+      const { uploadUrl, objectPath } = await cvStorage.createUpload();
+      const pending = await pool.query(
+        `INSERT INTO jusoor_cv_uploads (talent_id,owner_id,object_path,file_name,file_size,content_type,expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,now() + interval '15 minutes') RETURNING id`,
+        [talentId, actor.userId, objectPath, name, parsed.data.size, contentType],
+      );
+      res.json(RequestTalentCvUploadResponse.parse({ uploadUrl, uploadId: pending.rows[0].id }));
+    } catch (error) {
+      req.log.error({ err: error, talentId }, "Could not create CV upload URL");
+      res.status(500).json({ error: "Could not prepare the CV upload." });
+    }
+  });
+
+  router.post("/talents/:id/cv/complete", requireRoles("candidate", "recruiter", "admin"), async (req, res): Promise<void> => {
+    const actor = actorOf(res)!;
+    const params = UpdateTalentParams.safeParse(req.params);
+    const parsed = CompleteTalentCvUploadBody.safeParse(req.body);
+    if (!params.success || !parsed.success) { res.status(400).json({ error: "Invalid CV upload details." }); return; }
+    const talentId = params.data.id;
+    const pending = await pool.query(
+      `SELECT u.id,u.object_path,u.file_name,u.file_size,u.content_type
+       FROM jusoor_cv_uploads u JOIN jusoor_talents t ON t.id=u.talent_id
+       WHERE u.id=$2 AND u.talent_id=$3 AND u.owner_id=$1 AND u.expires_at > now()
+         AND (${talentScope(actor, "t", true)})`,
+      [actor.userId, parsed.data.uploadId, talentId],
+    );
+    const upload = pending.rows[0] as { object_path: string; file_name: string; file_size: number; content_type: string } | undefined;
+    if (!upload) { res.status(404).json({ error: "CV upload not found or expired." }); return; }
+    try {
+      const file: File = cvStorage.getFile(upload.object_path);
+      const [exists] = await file.exists();
+      if (!exists) { res.status(400).json({ error: "The CV file has not finished uploading." }); return; }
+      const [metadata] = await file.getMetadata();
+      if (Number(metadata.size) !== upload.file_size || metadata.contentType !== upload.content_type) {
+        res.status(400).json({ error: "The uploaded CV does not match the expected file." }); return;
+      }
+      const previous = await pool.query(
+        `SELECT t.cv_path FROM jusoor_talents t WHERE t.id=$2 AND (${talentScope(actor, "t", true)})`,
+        [actor.userId, talentId],
+      );
+      if (!previous.rows[0]) { res.status(404).json({ error: "Talent profile not found." }); return; }
+      const updated = await pool.query(
+        `UPDATE jusoor_talents t SET cv_path=$3,cv_name=$4,cv_size=$5,cv_content_type=$6
+         WHERE t.id=$2 AND (${talentScope(actor, "t", true)})
+         RETURNING t.cv_name AS name,t.cv_size AS size,t.cv_content_type AS "contentType",t.cv_path AS "path"`,
+        [actor.userId, talentId, upload.object_path, upload.file_name, upload.file_size, upload.content_type],
+      );
+      if (!updated.rows[0]) { res.status(404).json({ error: "Talent profile not found." }); return; }
+      await pool.query("DELETE FROM jusoor_cv_uploads WHERE id=$1 AND owner_id=$2", [parsed.data.uploadId, actor.userId]);
+      await pool.query("INSERT INTO jusoor_activity(message,owner_id) VALUES ($1,$2)", [`jusoor_talents: CV updated for record ${talentId}`, actor.userId]);
+      const oldPath = previous.rows[0].cv_path as string | null;
+      if (oldPath && oldPath !== upload.object_path) {
+        try { await cvStorage.getFile(oldPath).delete({ ignoreNotFound: true }); }
+        catch (error) { req.log.warn({ err: error, talentId }, "Could not remove replaced CV object"); }
+      }
+      res.json(CompleteTalentCvUploadResponse.parse({
+        name: updated.rows[0].name,
+        size: updated.rows[0].size,
+        contentType: updated.rows[0].contentType,
+      }));
+    } catch (error) {
+      req.log.error({ err: error, talentId }, "Could not attach uploaded CV");
+      res.status(500).json({ error: "Could not attach the CV." });
+    }
+  });
+
+  router.get("/talents/:id/cv", requireAccount, async (req, res): Promise<void> => {
+    const actor = actorOf(res)!;
+    const params = UpdateTalentParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: "Invalid talent profile." }); return; }
+    const result = await pool.query(
+      `SELECT t.cv_path,t.cv_name,t.cv_size,t.cv_content_type FROM jusoor_talents t
+       WHERE t.id=$2 AND (${talentScope(actor, "t", false)})`,
+      [actor.userId, params.data.id],
+    );
+    const cv = result.rows[0] as { cv_path: string | null; cv_name: string | null; cv_size: number | null; cv_content_type: string | null } | undefined;
+    if (!cv?.cv_path || !cv.cv_name || !cv.cv_content_type) { res.status(404).json({ error: "CV not found." }); return; }
+    try {
+      const file = cvStorage.getFile(cv.cv_path);
+      const [exists] = await file.exists();
+      if (!exists) { res.status(404).json({ error: "CV not found." }); return; }
+      const [metadata] = await file.getMetadata();
+      const fallbackName = cv.cv_name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+      res.setHeader("Content-Type", cv.cv_content_type);
+      res.setHeader("Content-Length", String(metadata.size ?? cv.cv_size));
+      res.setHeader("Content-Disposition", `attachment; filename="${fallbackName}"; filename*=UTF-8''${encodeURIComponent(cv.cv_name)}`);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "sandbox");
+      const stream = file.createReadStream();
+      stream.on("error", (error) => {
+        req.log.error({ err: error, talentId: params.data.id }, "Could not stream CV file");
+        if (!res.headersSent) res.status(500).json({ error: "Could not download the CV." });
+        else res.destroy(error);
+      });
+      stream.pipe(res);
+    } catch (error) {
+      req.log.error({ err: error, talentId: params.data.id }, "Could not read CV file");
+      res.status(500).json({ error: "Could not download the CV." });
+    }
   });
 
   router.get("/jobs", async (_req, res) => {

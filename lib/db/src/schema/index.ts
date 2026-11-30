@@ -24,3 +24,4 @@ export * from "./activity";
 export * from "./users";
 export * from "./invitations";
 export * from "./accounts";
+export * from "./talent-cv-uploads";

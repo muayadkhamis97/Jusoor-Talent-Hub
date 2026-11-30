@@ -41,6 +41,10 @@ import type {
   LegacyAccountInput,
   Summary,
   Talent,
+  TalentCv,
+  TalentCvUploadCompleteInput,
+  TalentCvUploadInput,
+  TalentCvUploadUrl,
   TalentInput
 } from './api.schemas';
 
@@ -1146,6 +1150,246 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       > => {
       return useMutation(getDeleteTalentMutationOptions(options));
     }
+
+export const getRequestTalentCvUploadUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/cv/upload-url`
+}
+
+export const requestTalentCvUpload = async (id: number,
+    talentCvUploadInput: TalentCvUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TalentCvUploadUrl>(getRequestTalentCvUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(talentCvUploadInput)
+  }
+);}
+
+
+
+
+
+export const getRequestTalentCvUploadMutationKey = () => ['requestTalentCvUpload'] as const;
+
+export const getRequestTalentCvUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentCvUpload>>, TError,RequestTalentCvUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestTalentCvUpload>>, TError,RequestTalentCvUploadMutationVariables, TContext> => {
+
+const mutationKey = getRequestTalentCvUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestTalentCvUpload>>, RequestTalentCvUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  requestTalentCvUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestTalentCvUploadMutationResult = NonNullable<Awaited<ReturnType<typeof requestTalentCvUpload>>>
+    export type RequestTalentCvUploadMutationBody = BodyType<TalentCvUploadInput>
+    export type RequestTalentCvUploadMutationError = ErrorType<void>
+    export type RequestTalentCvUploadMutationVariables = {id: number;data: BodyType<TalentCvUploadInput>}
+
+    export const useRequestTalentCvUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentCvUpload>>, TError,RequestTalentCvUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestTalentCvUpload>>,
+        TError,
+        RequestTalentCvUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestTalentCvUploadMutationOptions(options));
+    }
+
+export const getCompleteTalentCvUploadUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/cv/complete`
+}
+
+export const completeTalentCvUpload = async (id: number,
+    talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCv> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TalentCv>(getCompleteTalentCvUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(talentCvUploadCompleteInput)
+  }
+);}
+
+
+
+
+
+export const getCompleteTalentCvUploadMutationKey = () => ['completeTalentCvUpload'] as const;
+
+export const getCompleteTalentCvUploadMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTalentCvUpload>>, TError,CompleteTalentCvUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof completeTalentCvUpload>>, TError,CompleteTalentCvUploadMutationVariables, TContext> => {
+
+const mutationKey = getCompleteTalentCvUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeTalentCvUpload>>, CompleteTalentCvUploadMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  completeTalentCvUpload(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteTalentCvUploadMutationResult = NonNullable<Awaited<ReturnType<typeof completeTalentCvUpload>>>
+    export type CompleteTalentCvUploadMutationBody = BodyType<TalentCvUploadCompleteInput>
+    export type CompleteTalentCvUploadMutationError = ErrorType<void>
+    export type CompleteTalentCvUploadMutationVariables = {id: number;data: BodyType<TalentCvUploadCompleteInput>}
+
+    export const useCompleteTalentCvUpload = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeTalentCvUpload>>, TError,CompleteTalentCvUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof completeTalentCvUpload>>,
+        TError,
+        CompleteTalentCvUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteTalentCvUploadMutationOptions(options));
+    }
+
+export const getDownloadTalentCvUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/cv`
+}
+
+/**
+ * Streams a CV only to the profile owner or recruitment users authorized to view that profile.
+ */
+export const downloadTalentCv = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadTalentCvUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadTalentCvQueryKey = (id: number,) => {
+    return [
+    `/api/talents/${id}/cv`
+    ] as const;
+    }
+
+
+export const getDownloadTalentCvQueryOptions = <TData = Awaited<ReturnType<typeof downloadTalentCv>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentCv>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadTalentCvQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadTalentCv>>> = ({ signal }) => downloadTalentCv(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadTalentCv>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadTalentCvQueryResult = NonNullable<Awaited<ReturnType<typeof downloadTalentCv>>>
+export type DownloadTalentCvQueryError = ErrorType<void>
+
+
+
+export function useDownloadTalentCv<TData = Awaited<ReturnType<typeof downloadTalentCv>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentCv>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadTalentCvQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListJobsUrl = () => {
 

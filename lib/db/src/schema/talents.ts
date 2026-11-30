@@ -12,5 +12,9 @@ export const talentsTable = pgTable("jusoor_talents", {
   experience: integer("experience").notNull(),
   bio: text("bio").notNull(),
   availability: text("availability").notNull(),
+  cvPath: text("cv_path"),
+  cvName: text("cv_name"),
+  cvSize: integer("cv_size"),
+  cvContentType: text("cv_content_type"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'wouter';
-import { ArrowLeft, Briefcase, MapPin, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, Briefcase, Download, MapPin, Pencil, Trash2 } from 'lucide-react';
 import { useListTalents, getListTalentsQueryKey, useListApplications, getListApplicationsQueryKey, useDeleteTalent } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CategoryTag, ConfirmDelete, EmptyState, ErrorState, Monogram } from '@/components/bits';
@@ -47,6 +47,10 @@ export default function TalentDetail() {
               <span className="flex items-center gap-1"><Briefcase className="h-4 w-4" />{t.experience} {translate('years')}</span>
               <span className="flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', AVAIL_DOT[t.availability])} />{translate(t.availability)}</span>
             </div>
+            {t.hasCv && <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/talents/${t.id}/cv`} data-testid="link-talent-cv"
+              className="mt-4 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition hover:bg-muted">
+              <Download className="h-4 w-4" /> {translate('Download CV')}
+            </a>}
           </div>
           {t.canManage && <div className="flex gap-2">
             <button data-testid="button-edit-talent" onClick={() => setEdit(true)} className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm hover:bg-muted transition"><Pencil className="h-3.5 w-3.5" /> {translate('Edit')}</button>

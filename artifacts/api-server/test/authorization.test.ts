@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import type { File } from "@google-cloud/storage";
 import express from "express";
 import type { Server } from "node:http";
 import { pool } from "@workspace/db";
-import { createJusoorRouter } from "../src/routes/jusoor";
+import { createJusoorRouter, type CvStorage } from "../src/routes/jusoor";
 
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
@@ -17,6 +19,20 @@ let t1: number, t2: number, legacyTalent: number;
 let j1: number, j2: number, closedJob: number, a1: number, a2: number;
 const createdTalents: number[] = [];
 const createdJobs: number[] = [];
+const mockCvObjects = new Set<string>();
+const cvStorage: CvStorage = {
+  createUpload: async () => {
+    const objectPath = `/objects/jusoor-cvs/${randomUUID()}`;
+    mockCvObjects.add(objectPath);
+    return { uploadUrl: "https://storage.example.invalid/upload", objectPath };
+  },
+  getFile: (objectPath) => ({
+    exists: async () => [mockCvObjects.has(objectPath)],
+    getMetadata: async () => [{ size: "1234", contentType: "application/pdf" }],
+    createReadStream: () => Readable.from(["Private CV fixture"]),
+    delete: async () => { mockCvObjects.delete(objectPath); return [{}]; },
+  } as unknown as File),
+};
 const talent = { name: "Security test profile", role: "Engineer", location: "Remote", category: "Engineering", skills: ["Testing"], experience: 3, bio: "Synthetic test data", availability: "Available" };
 const job = { title: "Security test opening", company: "Synthetic company", location: "Remote", type: "Full-time", category: "Engineering", salary: "", description: "Synthetic test role", status: "Open" };
 
@@ -41,7 +57,7 @@ before(async () => {
   }
   const app = express();
   app.use(express.json());
-  app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`));
+  app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`, cvStorage));
   server = await new Promise<Server>((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   const address = server.address();
   assert(address && typeof address !== "string");
@@ -128,6 +144,32 @@ test("employers see only their own applicants, and cannot edit candidate profile
   assert.equal((await api(`/talents/${t1}`,ids.e1,"DELETE")).status, 404);
   assert.equal((await api("/talents",ids.e1,"POST",talent)).status, 403);
   assert.equal((await api("/applications",ids.e1,"POST",{talentId:t1,jobId:j1,notes:""})).status, 403);
+});
+test("CV uploads and downloads follow profile ownership and applicant visibility", async () => {
+  const metadata = { name: "resume.pdf", size: 1234, contentType: "application/pdf" };
+  assert.equal((await api(`/talents/${t1}/cv/upload-url`, undefined, "POST", metadata)).status, 401);
+  assert.equal((await api(`/talents/${t1}/cv/upload-url`, ids.e1, "POST", metadata)).status, 403);
+  assert.equal((await api(`/talents/${t1}/cv/upload-url`, ids.c2, "POST", metadata)).status, 404);
+  assert.equal((await api(`/talents/${t1}/cv/upload-url`, ids.c1, "POST", { ...metadata, name: "resume.exe" })).status, 400);
+  assert.equal((await api(`/talents/${t1}/cv/upload-url`, ids.c1, "POST", { ...metadata, size: 10 * 1024 * 1024 + 1 })).status, 400);
+
+  const requested = await api(`/talents/${t1}/cv/upload-url`, ids.c1, "POST", metadata);
+  assert.equal(requested.status, 200);
+  const completed = await api(`/talents/${t1}/cv/complete`, ids.c1, "POST", { uploadId: requested.body.uploadId });
+  assert.equal(completed.status, 200);
+  assert.deepEqual(completed.body, { name: "resume.pdf", size: 1234, contentType: "application/pdf" });
+  const listed = await api("/talents", ids.c1);
+  assert.equal(listed.body.find((profile: { id: number }) => profile.id === t1).hasCv, true);
+
+  const ownerDownload = await apiText(`/talents/${t1}/cv`, ids.c1);
+  assert.equal(ownerDownload.status, 200);
+  assert.equal(ownerDownload.body, "Private CV fixture");
+  assert.match(ownerDownload.headers.get("cache-control")!, /no-store/);
+  assert.match(ownerDownload.headers.get("content-disposition")!, /attachment/);
+  const applicantEmployerDownload = await apiText(`/talents/${t1}/cv`, ids.e1);
+  assert.equal(applicantEmployerDownload.status, 200);
+  assert.equal((await apiText(`/talents/${t1}/cv`, ids.e2)).status, 404);
+  assert.equal((await apiText(`/talents/${t1}/cv`, ids.c2)).status, 404);
 });
 test("cross-owner writes fail and body identity fields cannot transfer ownership", async () => {
   assert.equal((await api(`/talents/${t2}`,ids.c1,"PATCH",talent)).status, 404);

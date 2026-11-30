@@ -224,11 +224,57 @@ export interface TalentInput {
   availability: TalentInputAvailability;
 }
 
-export type Talent = TalentInput & {
+export type Talent = TalentInput & ({
   id: number;
   createdAt: string;
   canManage: boolean;
-};
+  /** @nullable */
+  cvName: string | null;
+  /** @nullable */
+  cvSize: number | null;
+  /** @nullable */
+  cvContentType: string | null;
+  hasCv: boolean;
+});
+
+export type TalentCvUploadInputContentType = typeof TalentCvUploadInputContentType[keyof typeof TalentCvUploadInputContentType];
+
+
+export const TalentCvUploadInputContentType = {
+  'application/pdf': 'application/pdf',
+  'application/msword': 'application/msword',
+  'application/vndopenxmlformats-officedocumentwordprocessingmldocument': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+} as const;
+
+export interface TalentCvUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 180
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: TalentCvUploadInputContentType;
+}
+
+export interface TalentCvUploadUrl {
+  uploadUrl: string;
+  uploadId: number;
+}
+
+export interface TalentCvUploadCompleteInput {
+  /** @minimum 1 */
+  uploadId: number;
+}
+
+export interface TalentCv {
+  name: string;
+  size: number;
+  contentType: string;
+}
 
 export type JobInputType = typeof JobInputType[keyof typeof JobInputType];
 

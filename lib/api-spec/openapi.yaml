@@ -12,6 +12,8 @@ security:
 tags:
   - name: health
     description: Health operations
+  - name: Talent CVs
+    description: Private CV upload and download operations.
 paths:
   /admin/overview:
     get:
@@ -192,6 +194,63 @@ paths:
       operationId: deleteTalent
       responses:
         "204": { description: Deleted }
+  /talents/{id}/cv/upload-url:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Talent CVs]
+      operationId: requestTalentCvUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentCvUploadInput" }
+      responses:
+        "200":
+          description: Short-lived private upload URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentCvUploadUrl" }
+        "400": { description: Unsupported file or invalid metadata }
+        "403": { description: The user cannot update this talent profile }
+        "404": { description: Talent profile not found }
+  /talents/{id}/cv/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Talent CVs]
+      operationId: completeTalentCvUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TalentCvUploadCompleteInput" }
+      responses:
+        "200":
+          description: CV attached to the talent profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentCv" }
+        "400": { description: "Upload missing, expired, or invalid" }
+        "403": { description: The user cannot update this talent profile }
+        "404": { description: Talent profile or upload not found }
+  /talents/{id}/cv:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Talent CVs]
+      operationId: downloadTalentCv
+      description: Streams a CV only to the profile owner or recruitment users authorized to view that profile.
+      responses:
+        "200":
+          description: CV file streamed as an attachment
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { description: CV not found or profile not visible to this user }
   /jobs:
     get:
       operationId: listJobs
@@ -420,11 +479,45 @@ components:
       allOf:
         - { $ref: "#/components/schemas/TalentInput" }
         - type: object
-          required: [id, createdAt, canManage]
+          required: [id, createdAt, canManage, cvName, cvSize, cvContentType, hasCv]
           properties:
             id: { type: integer }
             createdAt: { type: string }
             canManage: { type: boolean }
+            cvName: { type: ["string", "null"] }
+            cvSize: { type: ["integer", "null"] }
+            cvContentType: { type: ["string", "null"] }
+            hasCv: { type: boolean }
+    TalentCvUploadInput:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 180 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
+        contentType:
+          type: string
+          enum:
+            - application/pdf
+            - application/msword
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    TalentCvUploadUrl:
+      type: object
+      required: [uploadUrl, uploadId]
+      properties:
+        uploadUrl: { type: string, format: uri }
+        uploadId: { type: integer }
+    TalentCvUploadCompleteInput:
+      type: object
+      required: [uploadId]
+      properties:
+        uploadId: { type: integer, minimum: 1 }
+    TalentCv:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name: { type: string }
+        size: { type: integer }
+        contentType: { type: string }
     JobInput:
       type: object
       required: [title, company, location, type, category, salary, description, status]

@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Download, FileText, Upload, X } from 'lucide-react';
 import {
   useCreateTalent, useUpdateTalent, useCreateJob, useUpdateJob, useCreateApplication, useListTalents, getListTalentsQueryKey,
-  type Talent, type Job, type TalentInput, type JobInput,
+  useRequestTalentCvUpload, useCompleteTalentCvUpload, type Talent, type Job, type TalentInput, type JobInput,
 } from '@workspace/api-client-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
@@ -46,15 +46,20 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
   const [exp, setExp] = useState('0');
   const [skill, setSkill] = useState('');
   const [errs, setErrs] = useState<Record<string, string>>({});
+  const [cvFile, setCvFile] = useState<File | null>(null);
+  const [cvError, setCvError] = useState('');
+  const [cvBusy, setCvBusy] = useState(false);
   const create = useCreateTalent();
   const update = useUpdateTalent();
+  const requestCvUpload = useRequestTalentCvUpload();
+  const completeCvUpload = useCompleteTalentCvUpload();
   const invalidate = useInvalidateAll();
   const { toast } = useToast();
 
   useEffect(() => {
     if (open) {
       const base = talent ? { name: talent.name, role: talent.role, location: talent.location, category: talent.category, skills: [...talent.skills], experience: talent.experience, bio: talent.bio, availability: talent.availability } : emptyTalent;
-      setV(base); setExp(String(base.experience)); setSkill(''); setErrs({});
+      setV(base); setExp(String(base.experience)); setSkill(''); setErrs({}); setCvFile(null); setCvError('');
     }
   }, [open, talent]);
 
@@ -76,15 +81,57 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
     if (!Number.isFinite(n) || n < 0 || n > 60 || exp === '') er.experience = 'Between 0 and 60.';
     setErrs(er);
     if (Object.keys(er).length) return;
+    setCvError('');
     const data = { ...v, name: v.name.trim(), role: v.role.trim(), location: v.location.trim(), experience: Math.round(n) };
+    let saved: Talent;
     try {
-      const saved = talent ? await update.mutateAsync({ id: talent.id, data }) : await create.mutateAsync({ data });
+      saved = talent ? await update.mutateAsync({ id: talent.id, data }) : await create.mutateAsync({ data });
+    } catch (err) {
+      toast({ title: t('Could not save profile'), description: t(errMsg(err)), variant: 'destructive' });
+      return;
+    }
+    if (cvFile) {
+      setCvBusy(true);
+      try {
+        const extension = cvFile.name.toLowerCase().match(/\.[^.]+$/)?.[0];
+        const contentType = extension === '.pdf' ? 'application/pdf'
+          : extension === '.doc' ? 'application/msword'
+          : extension === '.docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          : '';
+        if (!contentType || cvFile.size < 1 || cvFile.size > 10 * 1024 * 1024) {
+          throw new Error('Choose a PDF, DOC, or DOCX file up to 10 MB.');
+        }
+        const upload = await requestCvUpload.mutateAsync({
+          id: saved.id,
+          data: { name: cvFile.name, size: cvFile.size, contentType },
+        });
+        const uploaded = await fetch(upload.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': contentType },
+          body: cvFile,
+        });
+        if (!uploaded.ok) throw new Error('The CV file could not be uploaded. Please try again.');
+        await completeCvUpload.mutateAsync({ id: saved.id, data: { uploadId: upload.uploadId } });
+      } catch (err) {
+        setCvError(errMsg(err));
+        await invalidate();
+        toast({ title: t('Profile saved, CV upload failed'), description: t(errMsg(err)), variant: 'destructive' });
+        if (!talent) {
+          onOpenChange(false);
+          onSaved?.(saved);
+        }
+        return;
+      } finally {
+        setCvBusy(false);
+      }
+    }
+    try {
       await invalidate();
       toast({ title: t(talent ? 'Profile updated' : 'Profile created'), description: `${saved.name} ${t('is saved privately.')}` });
       onOpenChange(false);
       onSaved?.(saved);
     } catch (err) {
-      toast({ title: t('Could not save profile'), description: t(errMsg(err)), variant: 'destructive' });
+      toast({ title: t('Profile saved'), description: t(errMsg(err)), variant: 'destructive' });
     }
   };
 
@@ -131,7 +178,28 @@ export function TalentDialog({ open, onOpenChange, talent, onSaved }: { open: bo
               <textarea data-testid="input-bio" maxLength={3000} rows={4} className={fieldCls} value={v.bio} onChange={(e) => setV({ ...v, bio: e.target.value })} placeholder={t("What they do best, and what they're looking for next.")} />
             </Field>
           </div>
-          <div className="sm:col-span-2 flex justify-end"><Submit busy={create.isPending || update.isPending}>{talent ? t('Save changes') : t('Add profile')}</Submit></div>
+          <div className="sm:col-span-2">
+            <Field label="CV / résumé" hint="PDF, DOC, or DOCX up to 10 MB. Only authorized people can view it.">
+              <div className="rounded-xl border border-dashed p-4">
+                {talent?.hasCv && talent.cvName && (
+                  <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/talents/${talent.id}/cv`} data-testid="link-download-cv"
+                    className="mb-3 flex items-center gap-2 text-sm text-clay underline underline-offset-4">
+                    <FileText className="h-4 w-4" /> {talent.cvName} <Download className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-sm transition hover:bg-muted">
+                  <Upload className="h-4 w-4" />
+                  {cvFile ? cvFile.name : t(talent?.hasCv ? 'Replace CV' : 'Upload CV')}
+                  <input data-testid="input-cv" type="file" className="sr-only"
+                    accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    disabled={cvBusy || create.isPending || update.isPending}
+                    onChange={(e) => { setCvFile(e.target.files?.[0] ?? null); setCvError(''); }} />
+                </label>
+                {cvError && <p role="alert" className="mt-2 text-sm text-destructive">{t(cvError)}</p>}
+              </div>
+            </Field>
+          </div>
+          <div className="sm:col-span-2 flex justify-end"><Submit busy={create.isPending || update.isPending || cvBusy}>{talent ? t('Save changes') : t('Add profile')}</Submit></div>
         </form>
       </DialogContent>
     </Dialog>
