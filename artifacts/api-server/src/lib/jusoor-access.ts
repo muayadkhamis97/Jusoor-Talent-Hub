@@ -15,9 +15,9 @@ export function isConfiguredOwner(userId: string): boolean {
   return !!ownerId && ownerId === userId;
 }
 
-function effectiveRole(userId: string, role: string | undefined): Role | null {
+function effectiveRole(userId: string, role: string | undefined, hasAdminGrant: boolean): Role | null {
   if (isConfiguredOwner(userId)) return "admin";
-  if (role === "admin") return null;
+  if (role === "admin") return hasAdminGrant ? "admin" : null;
   return role === "talent" ? "candidate" : ["candidate", "employer", "recruiter"].includes(role ?? "") ? role as Role : null;
 }
 
@@ -27,11 +27,14 @@ export function loadActor(identity: IdentityResolver): RequestHandler {
     res.vary("Cookie");
     const userId = identity(req);
     if (userId) {
-      const result = await pool.query("SELECT role,is_active FROM jusoor_users WHERE clerk_user_id=$1", [userId]);
+      const result = await pool.query(
+        `SELECT u.role,u.is_active,
+          EXISTS(SELECT 1 FROM jusoor_admin_grants g WHERE g.user_id=u.clerk_user_id) AS "hasAdminGrant"
+         FROM jusoor_users u WHERE u.clerk_user_id=$1`, [userId]);
       if (result.rows[0]?.is_active === false) {
         res.status(403).json({ error: "This account's access has been disabled." }); return;
       }
-      res.locals.actor = { userId, role: effectiveRole(userId, result.rows[0]?.role) };
+      res.locals.actor = { userId, role: effectiveRole(userId, result.rows[0]?.role, result.rows[0]?.hasAdminGrant === true) };
     }
     next();
   };

@@ -28,3 +28,4 @@ export * from "./role-audit";
 export * from "./owner-handoff-audit";
 export * from "./media-uploads";
 export * from "./employer-profiles";
+export * from "./admin-grants";

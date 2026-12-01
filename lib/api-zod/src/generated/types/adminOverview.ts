@@ -14,5 +14,6 @@ export interface AdminOverview {
   accounts: AdminAccount[];
   invites: AdminInvite[];
   roleChanges: AdminRoleChange[];
+  canManageRecruiters: boolean;
   counts: AdminOverviewCounts;
 }

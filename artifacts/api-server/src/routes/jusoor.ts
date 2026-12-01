@@ -120,7 +120,7 @@ export function createJusoorRouter(
     const resolved = await resolveAccount(actor.userId,email);
     if (resolved) actor.role = isConfiguredOwner(actor.userId)
       ? "admin"
-      : resolved.account.role === "admin" ? null
+      : resolved.account.role === "admin" ? resolved.account.hasAdminAccess ? "admin" : null
         : resolved.account.role === "talent" ? "candidate" : resolved.account.role;
     res.json(GetAccountResponse.parse(actor));
   });

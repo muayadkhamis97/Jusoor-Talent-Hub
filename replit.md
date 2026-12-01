@@ -28,7 +28,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 - Clerk authenticates identities; PostgreSQL owns app roles and active-access decisions. Client metadata never grants permissions.
 - The sole platform owner is explicitly identified by the API server's `JUSOOR_OWNER_USER_ID` Clerk user ID. Without that exact configured identity, no account is a platform owner; signup order and email never grant owner access.
-- Admin-issued recruiter/talent invitations are redeemed only against a verified primary email. Ordinary signup cannot select admin or recruiter.
+- Admin-issued admin/recruiter/talent invitations are redeemed only against a verified primary email. Ordinary signup cannot select admin or recruiter; legacy rows that merely say `admin` do not grant admin access without an explicit grant.
 
 ## Product
 
@@ -45,12 +45,14 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 ## Secure accounts
 
-- Clerk verifies identity. The application database owns role assignments; users may choose candidate or employer once, never recruiter.
+- Clerk verifies identity. The application database owns role assignments; users may choose candidate or employer once, never recruiter or admin.
 - Candidates manage their own profiles and applications. Employers manage only their own jobs and those jobs' applicants. Recruiters manage their own profiles, jobs, and related applications; only platform admins have platform-wide access.
 - Talent profiles are not a public directory. Applying makes a profile visible to that job's employer. Withdrawing the last application to an employer removes that employer's access.
 - Candidate cover notes and internal hiring notes are stored separately. Internal notes never appear in candidate responses.
 - Example records remain hidden from lists and counts. Unowned records stay unowned; never infer ownership from a matching name or email. Previously authenticated Clerk-ID ownership is preserved.
-- The admin page retains member access controls and recruiter/talent invitations. Disabling an account or changing its role takes effect on its next API request.
+- Additional admins are trusted only when a matching `jusoor_admin_grants` row exists; normal signup and legacy `role='admin'` rows cannot grant platform access. Admin invitations are redeemed only after the invited user signs in with the exact verified primary email.
+- Multiple admins can invite talent and other admins. Only the configured owner can invite, grant, or revoke recruiter access and review full role-change history. Admins cannot change their own access or the protected configured owner.
+- The admin page retains member access controls and admin/recruiter/talent invitations. Disabling an account or changing its role takes effect on its next API request.
 - `jusoor_users` is the access-control authority. The ownership identity table is synchronized transactionally, so older foreign keys remain valid without overriding newer role or disabled-access decisions.
 - Identity changes remount the client query scope and clear cached data and form state.
 - The server first runs the idempotent recruitment baseline, then the additive account migration before listening, including in the target runtime environment. Both preserve existing data and ownership. A failed migration stops startup. The post-merge script runs the same sequence; no destructive schema push is used.
@@ -90,6 +92,14 @@ The configured platform owner can invite recruiters through the admin page and g
 3. Refresh the account to load its new role. This command only grants an explicitly selected, already verified user; it does not create accounts.
 
 Development and production have separate Clerk identities. A development grant does not grant production access. Run the command with that environment's own Clerk configuration and database; never copy production credentials into development. No recruiter has been preselected or granted access by this task.
+
+### First or additional platform admin
+
+An admin can invite additional admins from the admin page. For first-time bootstrap or recovery when no active admin is available, a trusted operator can grant an already signed-up user whose primary email is verified:
+
+`pnpm --filter @workspace/api-server run grant:admin -- <verified-email> --confirm-email <same-email> --operator-email <verified-operator-email>`
+
+The command records the operator, target, previous effective role, and new role in `jusoor_role_audit`. For the very first admin only, the target may be the verified operator when no owner or active admin exists. After that, the operator must be an active admin or the configured owner. Development and production Clerk identities and databases are separate.
 
 ## User preferences
 

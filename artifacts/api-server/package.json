@@ -6,6 +6,7 @@
   "scripts": {
     "migrate:accounts": "tsx src/scripts/migrate-accounts.ts",
     "grant:recruiter": "tsx src/scripts/grant-recruiter.ts",
+    "grant:admin": "tsx src/scripts/grant-admin.ts",
     "owner:handoff": "tsx src/scripts/owner-handoff.ts",
     "test:authorization": "tsx --test test/authorization.test.ts",
     "test:migrations": "pnpm run build && tsx --test test/migrations.test.ts",

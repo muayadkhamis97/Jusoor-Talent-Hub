@@ -10,6 +10,7 @@ export type AdminInviteRole = typeof AdminInviteRole[keyof typeof AdminInviteRol
 
 
 export const AdminInviteRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
 } as const;

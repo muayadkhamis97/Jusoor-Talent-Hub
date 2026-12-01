@@ -9,6 +9,7 @@ export type AdminInviteInputRole = typeof AdminInviteInputRole[keyof typeof Admi
 
 
 export const AdminInviteInputRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
 } as const;
@@ -23,6 +24,7 @@ export type AdminInviteRole = typeof AdminInviteRole[keyof typeof AdminInviteRol
 
 
 export const AdminInviteRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
 } as const;
@@ -50,12 +52,15 @@ export interface AdminAccount {
   role: AdminAccountRole;
   isActive: boolean;
   createdAt: string;
+  isProtectedOwner?: boolean;
+  hasAdminAccess?: boolean;
 }
 
 export type AdminAccountUpdateRole = typeof AdminAccountUpdateRole[keyof typeof AdminAccountUpdateRole];
 
 
 export const AdminAccountUpdateRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
@@ -81,12 +86,14 @@ export const AdminRoleChangeFromRole = {
   recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
+  unassigned: 'unassigned',
 } as const;
 
 export type AdminRoleChangeToRole = typeof AdminRoleChangeToRole[keyof typeof AdminRoleChangeToRole];
 
 
 export const AdminRoleChangeToRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
@@ -104,6 +111,7 @@ export interface AdminOverview {
   accounts: AdminAccount[];
   invites: AdminInvite[];
   roleChanges: AdminRoleChange[];
+  canManageRecruiters: boolean;
   counts: AdminOverviewCounts;
 }
 
@@ -539,25 +547,19 @@ export interface HealthStatus {
 }
 
 export type GetAdminRoleChangesParams = {
-/**
- * @minimum 1
- */
-page?: number;
-/**
- * @minimum 1
- * @maximum 50
- */
-pageSize?: number;
-/**
- * @minLength 1
- */
-staffUserId?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  pageSize?: number;
+  /** @minLength 1 */
+  staffUserId?: string;
 };
 
 export type ExportAdminRoleChangesParams = {
-/**
- * @minLength 1
- */
-staffUserId?: string;
+  /** @minLength 1 */
+  staffUserId?: string;
 };
 

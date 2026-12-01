@@ -23,7 +23,8 @@ type Confirmation =
   | { kind: 'invite'; id: number; email: string }
   | { kind: 'account'; userId: string; email: string }
   | { kind: 'role'; userId: string; email: string; from: string; to: MemberRole; isActive: boolean };
-type MemberRole = 'recruiter' | 'talent' | 'employer';
+type MemberRole = 'admin' | 'recruiter' | 'talent' | 'employer';
+type InviteRole = 'admin' | 'recruiter' | 'talent';
 const ROLE_CHANGES_PAGE_SIZE = 20;
 
 const roleLabel: Record<string, string> = {
@@ -31,6 +32,7 @@ const roleLabel: Record<string, string> = {
   recruiter: 'Recruiter',
   talent: 'Talent',
   employer: 'Employer',
+  unassigned: 'No platform access',
 };
 
 export default function AdminPage() {
@@ -48,13 +50,13 @@ export default function AdminPage() {
   };
   const roleChanges = useGetAdminRoleChanges(
     roleChangesParams,
-    { query: { queryKey: getGetAdminRoleChangesQueryKey(roleChangesParams), refetchInterval: 30_000 } },
+    { query: { queryKey: getGetAdminRoleChangesQueryKey(roleChangesParams), refetchInterval: 30_000, enabled: overview.data?.canManageRecruiters === true } },
   );
   const createInvite = useCreateAdminInvite();
   const deleteInvite = useDeleteAdminInvite();
   const updateAccount = useUpdateAdminAccount();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<'recruiter' | 'talent'>('recruiter');
+  const [role, setRole] = useState<InviteRole>('talent');
   const [profileOpen, setProfileOpen] = useState(false);
   const [isExportingRoleChanges, setIsExportingRoleChanges] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -71,7 +73,11 @@ export default function AdminPage() {
     try {
       await createInvite.mutateAsync({ data: { email: email.trim(), role } });
       setEmail('');
-      toast({ title: t('Invitation sent'), description: t(role === 'recruiter' ? 'A recruiter invitation was emailed.' : 'A talent invitation was emailed.') });
+      toast({ title: t('Invitation sent'), description: t(
+        role === 'recruiter' ? 'A recruiter invitation was emailed.'
+          : role === 'admin' ? 'A platform admin invitation was emailed.'
+            : 'A talent invitation was emailed.',
+      ) });
       await refresh();
     } catch (error) {
       toast({ title: t('Could not send invitation'), description: t(errMsg(error)), variant: 'destructive' });
@@ -155,7 +161,14 @@ export default function AdminPage() {
     const to = roleDrafts[userId];
     const account = overview.data?.accounts.find((entry) => entry.userId === userId);
     if (!to || !account) return;
-    setConfirmation({ kind: 'role', userId, email: accountEmail, from: account.role, to, isActive });
+    setConfirmation({
+      kind: 'role',
+      userId,
+      email: accountEmail,
+      from: account.role === 'admin' && !account.hasAdminAccess ? 'unassigned' : account.role,
+      to,
+      isActive,
+    });
   };
 
   return (
@@ -167,7 +180,7 @@ export default function AdminPage() {
       </PageHead>
 
       <div className="rounded-2xl border border-clay/20 bg-clay/5 px-5 py-4 text-sm text-muted-foreground">
-        {t('Recruiters can add talent and openings, and manage only the records they create. Invite members or grant and revoke recruiter access here. Role changes require confirmation and are recorded below.')}
+        {t('Admins can add other admins and talent. The configured owner controls recruiter access. Role changes require confirmation and are recorded for owner review.')}
       </div>
 
       {overview.isLoading && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((n) => <div key={n} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div>}
@@ -196,17 +209,18 @@ export default function AdminPage() {
               <label className="block">
                 <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{t('Email address')}</span>
                 <input type="email" autoComplete="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)}
-                  placeholder="name@example.com" className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-clay focus:ring-2 focus:ring-clay/20" />
+                  data-testid="input-admin-invite-email" placeholder="name@example.com" className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-clay focus:ring-2 focus:ring-clay/20" />
               </label>
               <label className="block">
                 <span className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{t('Account type')}</span>
-                <select value={role} onChange={(event) => setRole(event.target.value as 'recruiter' | 'talent')}
+                <select data-testid="select-admin-invite-role" value={role} onChange={(event) => setRole(event.target.value as InviteRole)}
                   className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm">
-                  <option value="recruiter">{t('Recruiter')}</option>
+                  <option value="admin">{t('Platform admin')}</option>
                   <option value="talent">{t('Talent')}</option>
+                  {overview.data?.canManageRecruiters && <option value="recruiter">{t('Recruiter')}</option>}
                 </select>
               </label>
-              <button type="submit" disabled={createInvite.isPending} className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-sand disabled:opacity-60">
+              <button type="submit" data-testid="button-send-admin-invitation" disabled={createInvite.isPending} className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-sand disabled:opacity-60">
                 <MailPlus className="h-4 w-4" /> {createInvite.isPending ? t('Sending…') : t('Send invitation')}
               </button>
             </form>
@@ -237,22 +251,34 @@ export default function AdminPage() {
             {overview.data.accounts.map((account) => <div key={account.userId} className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{account.email || t('Email unavailable')}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{t(roleLabel[account.role] ?? account.role)} · {t('Joined')} {new Date(account.createdAt).toLocaleDateString(language === 'ar' ? 'ar' : 'en')}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t(account.role === 'admin' && !account.hasAdminAccess ? 'Admin grant required' : roleLabel[account.role] ?? account.role)}
+                  {account.isProtectedOwner && ` · ${t('Protected owner')}`}
+                  {' · '}{t('Joined')} {new Date(account.createdAt).toLocaleDateString(language === 'ar' ? 'ar' : 'en')}
+                </p>
               </div>
               <div className="flex items-center gap-3">
                 <span className={`rounded-full px-2.5 py-1 text-xs ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-destructive/10 text-destructive'}`}>
                   {t(account.isActive ? 'Active' : 'Access disabled')}
                 </span>
-                {account.userId !== userId && <>
-                  <select aria-label={`${t('Account type for')} ${account.email}`} value={roleDrafts[account.userId] ?? (account.role === 'admin' ? '' : account.role as MemberRole)}
+                {account.userId !== userId && account.isProtectedOwner && <span className="text-xs text-muted-foreground">{t('Protected owner')}</span>}
+                {account.userId !== userId && !account.isProtectedOwner && account.role === 'recruiter' && !overview.data.canManageRecruiters &&
+                  <span className="text-xs text-muted-foreground">{t('Recruiter access is owner-managed')}</span>}
+                {account.userId !== userId && !account.isProtectedOwner && (overview.data.canManageRecruiters || account.role !== 'recruiter') && <>
+                  <select data-testid={`select-account-role-${account.userId}`} aria-label={`${t('Account type for')} ${account.email}`}
+                    value={roleDrafts[account.userId] ?? (account.role === 'admin' && !account.hasAdminAccess ? '' : account.role as MemberRole)}
                     onChange={(event) => setRoleDrafts((drafts) => ({ ...drafts, [account.userId]: event.target.value as MemberRole }))}
                     className="rounded-full border bg-background px-3 py-1.5 text-xs">
-                    {account.role === 'admin' && <option value="" disabled>{t('Choose access')}</option>}
-                    <option value="recruiter">{t('Recruiter')}</option><option value="talent">{t('Talent')}</option><option value="employer">{t('Employer')}</option>
+                    {account.role === 'admin' && <option value="" disabled>{t(account.hasAdminAccess ? 'Choose access' : 'Admin grant required')}</option>}
+                    <option value="admin">{t('Platform admin')}</option>
+                    {overview.data.canManageRecruiters && <option value="recruiter">{t('Recruiter')}</option>}
+                    <option value="talent">{t('Talent')}</option><option value="employer">{t('Employer')}</option>
                   </select>
-                  {roleDrafts[account.userId] && roleDrafts[account.userId] !== account.role && <button type="button" disabled={updateAccount.isPending}
-                    onClick={() => void saveRole(account.userId, account.email, account.isActive)}
-                    className="rounded-full bg-ink px-3 py-1.5 text-xs text-sand disabled:opacity-50">{t('Save role')}</button>}
+                  {roleDrafts[account.userId] &&
+                    roleDrafts[account.userId] !== (account.role === 'admin' && !account.hasAdminAccess ? '' : account.role) &&
+                    <button type="button" disabled={updateAccount.isPending}
+                      onClick={() => void saveRole(account.userId, account.email, account.isActive)}
+                      className="rounded-full bg-ink px-3 py-1.5 text-xs text-sand disabled:opacity-50">{t('Save role')}</button>}
                   {account.isActive ?
                     <button type="button" disabled={updateAccount.isPending} onClick={() => setConfirmation({ kind: 'account', userId: account.userId, email: account.email })}
                       className="rounded-full border border-destructive/30 px-3 py-1.5 text-xs text-destructive hover:bg-destructive/5 disabled:opacity-50">{t('Disable access')}</button> :
@@ -264,7 +290,7 @@ export default function AdminPage() {
           </div>}
         </section>
 
-        <section className="rounded-2xl border bg-card">
+        {overview.data.canManageRecruiters && <section className="rounded-2xl border bg-card">
           <div className="border-b p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -348,7 +374,7 @@ export default function AdminPage() {
                 </div>}
               </div>
             </>}
-        </section>
+        </section>}
       </>}
 
       <TalentDialog open={profileOpen} onOpenChange={setProfileOpen} onSaved={() => void refresh()} />

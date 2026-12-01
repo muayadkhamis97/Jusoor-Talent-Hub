@@ -10,6 +10,7 @@ export type AdminRoleChangeToRole = typeof AdminRoleChangeToRole[keyof typeof Ad
 
 
 export const AdminRoleChangeToRole = {
+  admin: 'admin',
   recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',

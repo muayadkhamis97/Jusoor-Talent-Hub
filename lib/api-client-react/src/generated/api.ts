@@ -64,6 +64,26 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
 
 const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKey: K } => {
   const result = { queryKey } as T & { queryKey: K };
@@ -130,7 +150,6 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 export type GetAdminOverviewQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminOverview>>>
 export type GetAdminOverviewQueryError = ErrorType<unknown>
-
 
 
 export function useGetAdminOverview<TData = Awaited<ReturnType<typeof getAdminOverview>>, TError = ErrorType<unknown>>(
@@ -206,7 +225,7 @@ export type GetAdminApprovalsQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type GetAdminApprovalsQueryError = ErrorType<void>
 
 
-
+/** Returns owned, non-example jobs, talent profiles, and applications waiting for review. */
 export function useGetAdminApprovals<TData = Awaited<ReturnType<typeof getAdminApprovals>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -238,25 +257,11 @@ export const reviewAdminApproval = async (kind: 'talents' | 'jobs' | 'applicatio
     id: number,
     adminApprovalDecision: AdminApprovalDecision, options?: Parameters<typeof customFetch>[1]): Promise<AdminApprovalResult> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<AdminApprovalResult>(getReviewAdminApprovalUrl(kind,id),
+  return customFetch<AdminApprovalResult>(getReviewAdminApprovalUrl(kind,id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(adminApprovalDecision)
   }
 );}
@@ -369,7 +374,6 @@ export type GetAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<type
 export type GetAdminRoleChangesQueryError = ErrorType<void>
 
 
-
 export function useGetAdminRoleChanges<TData = Awaited<ReturnType<typeof getAdminRoleChanges>>, TError = ErrorType<void>>(
  params?: GetAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -450,7 +454,7 @@ export type ExportAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<t
 export type ExportAdminRoleChangesQueryError = ErrorType<void>
 
 
-
+/** Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export. */
 export function useExportAdminRoleChanges<TData = Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError = ErrorType<void>>(
  params?: ExportAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -479,25 +483,11 @@ export const getCreateAdminInviteUrl = () => {
 
 export const createAdminInvite = async (adminInviteInput: AdminInviteInput, options?: Parameters<typeof customFetch>[1]): Promise<AdminInvite> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<AdminInvite>(getCreateAdminInviteUrl(),
+  return customFetch<AdminInvite>(getCreateAdminInviteUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(adminInviteInput)
   }
 );}
@@ -630,25 +620,11 @@ export const getUpdateAdminAccountUrl = (userId: string,) => {
 export const updateAdminAccount = async (userId: string,
     adminAccountUpdate: AdminAccountUpdate, options?: Parameters<typeof customFetch>[1]): Promise<AdminAccount> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<AdminAccount>(getUpdateAdminAccountUrl(userId),
+  return customFetch<AdminAccount>(getUpdateAdminAccountUrl(userId),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(adminAccountUpdate)
   }
 );}
@@ -754,7 +730,6 @@ export type GetCurrentAccountQueryResult = NonNullable<Awaited<ReturnType<typeof
 export type GetCurrentAccountQueryError = ErrorType<void>
 
 
-
 export function useGetCurrentAccount<TData = Awaited<ReturnType<typeof getCurrentAccount>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCurrentAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -783,25 +758,11 @@ export const getCreateCurrentAccountUrl = () => {
 
 export const createCurrentAccount = async (legacyAccountInput: LegacyAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<LegacyAccount> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<LegacyAccount>(getCreateCurrentAccountUrl(),
+  return customFetch<LegacyAccount>(getCreateCurrentAccountUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(legacyAccountInput)
   }
 );}
@@ -907,7 +868,6 @@ export type GetAccountQueryResult = NonNullable<Awaited<ReturnType<typeof getAcc
 export type GetAccountQueryError = ErrorType<unknown>
 
 
-
 export function useGetAccount<TData = Awaited<ReturnType<typeof getAccount>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccount>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -936,25 +896,11 @@ export const getEnrollAccountUrl = () => {
 
 export const enrollAccount = async (accountInput: AccountInput, options?: Parameters<typeof customFetch>[1]): Promise<Account> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Account>(getEnrollAccountUrl(),
+  return customFetch<Account>(getEnrollAccountUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(accountInput)
   }
 );}
@@ -1063,7 +1009,7 @@ export type ListTalentsQueryResult = NonNullable<Awaited<ReturnType<typeof listT
 export type ListTalentsQueryError = ErrorType<unknown>
 
 
-
+/** Candidates see owned profiles, employers see applicants to owned jobs, recruiters see all. Never public. */
 export function useListTalents<TData = Awaited<ReturnType<typeof listTalents>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listTalents>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -1092,25 +1038,11 @@ export const getCreateTalentUrl = () => {
 
 export const createTalent = async (talentInput: TalentInput, options?: Parameters<typeof customFetch>[1]): Promise<Talent> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Talent>(getCreateTalentUrl(),
+  return customFetch<Talent>(getCreateTalentUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentInput)
   }
 );}
@@ -1175,25 +1107,11 @@ export const getUpdateTalentUrl = (id: number,) => {
 export const updateTalent = async (id: number,
     talentInput: TalentInput, options?: Parameters<typeof customFetch>[1]): Promise<Talent> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Talent>(getUpdateTalentUrl(id),
+  return customFetch<Talent>(getUpdateTalentUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentInput)
   }
 );}
@@ -1326,25 +1244,11 @@ export const getRequestTalentCvUploadUrl = (id: number,) => {
 export const requestTalentCvUpload = async (id: number,
     talentCvUploadInput: TalentCvUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<TalentCvUploadUrl>(getRequestTalentCvUploadUrl(id),
+  return customFetch<TalentCvUploadUrl>(getRequestTalentCvUploadUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentCvUploadInput)
   }
 );}
@@ -1409,25 +1313,11 @@ export const getCompleteTalentCvUploadUrl = (id: number,) => {
 export const completeTalentCvUpload = async (id: number,
     talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCv> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<TalentCv>(getCompleteTalentCvUploadUrl(id),
+  return customFetch<TalentCv>(getCompleteTalentCvUploadUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentCvUploadCompleteInput)
   }
 );}
@@ -1536,7 +1426,7 @@ export type DownloadTalentCvQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type DownloadTalentCvQueryError = ErrorType<void>
 
 
-
+/** Streams a CV only to the profile owner or recruitment users authorized to view that profile. */
 export function useDownloadTalentCv<TData = Awaited<ReturnType<typeof downloadTalentCv>>, TError = ErrorType<void>>(
  id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentCv>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -1566,25 +1456,11 @@ export const getRequestTalentPhotoUploadUrl = (id: number,) => {
 export const requestTalentPhotoUpload = async (id: number,
     imageUploadInput: ImageUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<TalentCvUploadUrl>(getRequestTalentPhotoUploadUrl(id),
+  return customFetch<TalentCvUploadUrl>(getRequestTalentPhotoUploadUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(imageUploadInput)
   }
 );}
@@ -1649,25 +1525,11 @@ export const getCompleteTalentPhotoUploadUrl = (id: number,) => {
 export const completeTalentPhotoUpload = async (id: number,
     talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCv> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<TalentCv>(getCompleteTalentPhotoUploadUrl(id),
+  return customFetch<TalentCv>(getCompleteTalentPhotoUploadUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentCvUploadCompleteInput)
   }
 );}
@@ -1776,7 +1638,7 @@ export type DownloadTalentPhotoQueryResult = NonNullable<Awaited<ReturnType<type
 export type DownloadTalentPhotoQueryError = ErrorType<void>
 
 
-
+/** Streams a private photo only to users authorized to view that talent profile. */
 export function useDownloadTalentPhoto<TData = Awaited<ReturnType<typeof downloadTalentPhoto>>, TError = ErrorType<void>>(
  id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadTalentPhoto>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -1847,7 +1709,6 @@ export type GetEmployerProfileQueryResult = NonNullable<Awaited<ReturnType<typeo
 export type GetEmployerProfileQueryError = ErrorType<void>
 
 
-
 export function useGetEmployerProfile<TData = Awaited<ReturnType<typeof getEmployerProfile>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmployerProfile>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -1876,25 +1737,11 @@ export const getRequestEmployerLogoUploadUrl = () => {
 
 export const requestEmployerLogoUpload = async (imageUploadInput: ImageUploadInput, options?: Parameters<typeof customFetch>[1]): Promise<TalentCvUploadUrl> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<TalentCvUploadUrl>(getRequestEmployerLogoUploadUrl(),
+  return customFetch<TalentCvUploadUrl>(getRequestEmployerLogoUploadUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(imageUploadInput)
   }
 );}
@@ -1958,25 +1805,11 @@ export const getCompleteEmployerLogoUploadUrl = () => {
 
 export const completeEmployerLogoUpload = async (talentCvUploadCompleteInput: TalentCvUploadCompleteInput, options?: Parameters<typeof customFetch>[1]): Promise<EmployerProfile> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<EmployerProfile>(getCompleteEmployerLogoUploadUrl(),
+  return customFetch<EmployerProfile>(getCompleteEmployerLogoUploadUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(talentCvUploadCompleteInput)
   }
 );}
@@ -2085,7 +1918,7 @@ export type DownloadEmployerLogoQueryResult = NonNullable<Awaited<ReturnType<typ
 export type DownloadEmployerLogoQueryError = ErrorType<void>
 
 
-
+/** Streams the signed-in employer's logo. */
 export function useDownloadEmployerLogo<TData = Awaited<ReturnType<typeof downloadEmployerLogo>>, TError = ErrorType<void>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadEmployerLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -2159,7 +1992,7 @@ export type DownloadJobCompanyLogoQueryResult = NonNullable<Awaited<ReturnType<t
 export type DownloadJobCompanyLogoQueryError = ErrorType<void>
 
 
-
+/** Publicly serves the logo for a public open job. */
 export function useDownloadJobCompanyLogo<TData = Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError = ErrorType<void>>(
  id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadJobCompanyLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -2233,7 +2066,7 @@ export type ListJobsQueryResult = NonNullable<Awaited<ReturnType<typeof listJobs
 export type ListJobsQueryError = ErrorType<unknown>
 
 
-
+/** Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers. */
 export function useListJobs<TData = Awaited<ReturnType<typeof listJobs>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listJobs>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -2262,25 +2095,11 @@ export const getCreateJobUrl = () => {
 
 export const createJob = async (jobInput: JobInput, options?: Parameters<typeof customFetch>[1]): Promise<Job> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Job>(getCreateJobUrl(),
+  return customFetch<Job>(getCreateJobUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(jobInput)
   }
 );}
@@ -2345,25 +2164,11 @@ export const getUpdateJobUrl = (id: number,) => {
 export const updateJob = async (id: number,
     jobInput: JobInput, options?: Parameters<typeof customFetch>[1]): Promise<Job> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Job>(getUpdateJobUrl(id),
+  return customFetch<Job>(getUpdateJobUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(jobInput)
   }
 );}
@@ -2540,7 +2345,7 @@ export type ListApplicationsQueryResult = NonNullable<Awaited<ReturnType<typeof 
 export type ListApplicationsQueryError = ErrorType<unknown>
 
 
-
+/** Ownership-scoped applications. Candidates receive only their submitted cover note in notes; internal notes are for the owning employer and recruiters. */
 export function useListApplications<TData = Awaited<ReturnType<typeof listApplications>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listApplications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -2569,25 +2374,11 @@ export const getCreateApplicationUrl = () => {
 
 export const createApplication = async (applicationInput: ApplicationInput, options?: Parameters<typeof customFetch>[1]): Promise<Application> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Application>(getCreateApplicationUrl(),
+  return customFetch<Application>(getCreateApplicationUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(applicationInput)
   }
 );}
@@ -2652,25 +2443,11 @@ export const getUpdateApplicationUrl = (id: number,) => {
 export const updateApplication = async (id: number,
     applicationUpdate: ApplicationUpdate, options?: Parameters<typeof customFetch>[1]): Promise<Application> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<Application>(getUpdateApplicationUrl(id),
+  return customFetch<Application>(getUpdateApplicationUrl(id),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(applicationUpdate)
   }
 );}
@@ -2844,7 +2621,6 @@ export type GetSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getSum
 export type GetSummaryQueryError = ErrorType<unknown>
 
 
-
 export function useGetSummary<TData = Awaited<ReturnType<typeof getSummary>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSummary>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
@@ -2913,7 +2689,6 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 
 export type ListActivityQueryResult = NonNullable<Awaited<ReturnType<typeof listActivity>>>
 export type ListActivityQueryError = ErrorType<unknown>
-
 
 
 export function useListActivity<TData = Awaited<ReturnType<typeof listActivity>>, TError = ErrorType<unknown>>(
@@ -2991,9 +2766,9 @@ export type HealthCheckQueryError = ErrorType<unknown>
 
 
 /**
+ * Returns server health status
  * @summary Health check
  */
-
 export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, TError = ErrorType<unknown>>(
   options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof healthCheck>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 

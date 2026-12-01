@@ -7,11 +7,12 @@ import express from "express";
 import type { Server } from "node:http";
 import { pool } from "@workspace/db";
 import { createJusoorRouter, type MediaStorage } from "../src/routes/jusoor";
+import { findVerifiedPrimaryEmailUser, grantAdminUser, type ClerkEmailUser } from "../src/lib/admin-provisioning";
 
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
 const prefix = `authorization-${randomUUID()}`;
-const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, noEmail: `${prefix}-no-email` };
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, additionalAdmin: `${prefix}-additional-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, invitedAdmin: `${prefix}-invited-admin`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, bootstrapTarget: `${prefix}-bootstrap`, noEmail: `${prefix}-no-email` };
 const originalOwnerId = process.env.JUSOOR_OWNER_USER_ID;
 let server: Server;
 let base: string;
@@ -62,9 +63,10 @@ async function decideApproval(kind: "talents" | "jobs" | "applications", id: num
 }
 before(async () => {
   process.env.JUSOOR_OWNER_USER_ID = ids.recruiter;
-  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"],[ids.noEmail,"talent"]]) {
+  for (const [user, role] of [[ids.c1,"talent"],[ids.c2,"talent"],[ids.e1,"employer"],[ids.e2,"employer"],[ids.recruiter,"talent"],[ids.legacyAdmin,"admin"],[ids.additionalAdmin,"admin"],[ids.scopedRecruiter,"recruiter"],[ids.accessTarget,"talent"],[ids.bootstrapTarget,"talent"],[ids.noEmail,"talent"]]) {
     await pool.query("INSERT INTO jusoor_users(clerk_user_id,role) VALUES ($1,$2)", [user,role]);
   }
+  await pool.query("INSERT INTO jusoor_admin_grants(user_id) VALUES ($1)", [ids.additionalAdmin]);
   const app = express();
   app.use(express.json());
   app.use(createJusoorRouter((req) => req.get("x-test-identity") ?? null, async (userId) => `${userId}@example.invalid`, mediaStorage));
@@ -135,6 +137,7 @@ test("one-time account enrollment rejects privilege escalation and role changes"
   assert.equal((await api("/account",ids.fresh)).body.role, null);
   assert.equal((await api("/talents",ids.fresh)).status, 403);
   assert.equal((await api("/account",ids.fresh,"POST",{role:"recruiter"})).status, 400);
+  assert.equal((await api("/account",ids.fresh,"POST",{role:"admin"})).status, 400);
   assert.equal((await api("/account",ids.fresh,"POST",{role:"candidate",userId:ids.recruiter})).status, 200);
   assert.equal((await api("/account",ids.fresh,"POST",{role:"employer"})).status, 409);
   assert.equal((await api("/account",ids.fresh)).body.role, "candidate");
@@ -328,6 +331,8 @@ test("agency admin actions and data remain forbidden to candidate/employer accou
   assert.equal((await api("/summary",ids.recruiter)).status, 200);
   assert.equal((await api("/activity",ids.recruiter)).status, 200);
   assert.equal((await api("/admin/overview",ids.legacyAdmin)).status, 403);
+  assert.equal((await api("/admin/overview",ids.additionalAdmin)).status, 200);
+  assert.equal((await api("/admin/overview",ids.additionalAdmin)).body.canManageRecruiters, false);
   assert((await api("/talents",ids.recruiter)).body.some((t: {id:number}) => t.id === legacyTalent));
   assert.equal((await api(`/talents/${legacyTalent}`,ids.recruiter,"PATCH",talent)).status, 200);
   assert.equal((await api(`/jobs/${j2}`,ids.recruiter,"PATCH",job)).status, 200);
@@ -392,6 +397,19 @@ test("verified invitations survive enrollment and disabling or demoting an accou
   assert.equal((await api("/talents",ids.invited,"POST",talent)).status,403);
   assert.equal((await pool.query("SELECT role FROM jusoor_accounts WHERE user_id=$1",[ids.invited])).rows[0].role,"employer");
 });
+test("admin invitations grant access only after verified enrollment and record the grant", async () => {
+  await pool.query(`INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
+    VALUES ($1,'admin',$2,$3)`,[`${ids.invitedAdmin}@example.invalid`,`${prefix}-admin-invite`,ids.recruiter]);
+  const enrollment = await api("/account",ids.invitedAdmin);
+  assert.equal(enrollment.body.role,"admin");
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",[ids.invitedAdmin])).rows[0].n,1);
+  assert.equal((await api("/admin/overview",ids.invitedAdmin)).status,200);
+  const audit = await pool.query(`SELECT actor_user_id,target_user_id,from_role,to_role
+    FROM jusoor_role_audit WHERE target_user_id=$1 ORDER BY id DESC LIMIT 1`,[ids.invitedAdmin]);
+  assert.deepEqual(audit.rows[0],{
+    actor_user_id:ids.recruiter,target_user_id:ids.invitedAdmin,from_role:"unassigned",to_role:"admin",
+  });
+});
 test("only the configured owner can grant or revoke recruiter access with confirmation and audit", async () => {
   assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.scopedRecruiter,"PATCH",{isActive:true,role:"recruiter",confirmRoleChange:true})).status,403);
   assert.equal((await api(`/admin/accounts/${ids.scopedRecruiter}`,ids.scopedRecruiter,"PATCH",{isActive:true,role:"talent",confirmRoleChange:true})).status,403);
@@ -412,6 +430,43 @@ test("only the configured owner can grant or revoke recruiter access with confir
   assert.equal((await api("/summary",ids.accessTarget)).status,403);
   assert.equal((await api("/admin/overview",ids.recruiter)).body.roleChanges.some((change: {targetUserId:string}) => change.targetUserId === ids.accessTarget),true);
 });
+test("additional admins can grant and revoke admin access without changing the protected owner", async () => {
+  assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.additionalAdmin,"PATCH",{isActive:true,role:"admin",confirmRoleChange:true})).status,200);
+  assert.equal((await api("/admin/overview",ids.accessTarget)).status,200);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",[ids.accessTarget])).rows[0].n,1);
+  const granted = await pool.query(`SELECT from_role,to_role FROM jusoor_role_audit
+    WHERE actor_user_id=$1 AND target_user_id=$2 ORDER BY id DESC LIMIT 1`,[ids.additionalAdmin,ids.accessTarget]);
+  assert.deepEqual(granted.rows[0],{from_role:"talent",to_role:"admin"});
+  assert.equal((await api(`/admin/accounts/${ids.additionalAdmin}`,ids.additionalAdmin,"PATCH",{isActive:false})).status,400);
+  assert.equal((await api(`/admin/accounts/${ids.recruiter}`,ids.additionalAdmin,"PATCH",{isActive:false})).status,400);
+  assert.equal((await api(`/admin/accounts/${ids.scopedRecruiter}`,ids.additionalAdmin,"PATCH",{isActive:false})).status,403);
+  assert.equal((await api(`/admin/accounts/${ids.scopedRecruiter}`,ids.additionalAdmin,"PATCH",{isActive:true,role:"talent",confirmRoleChange:true})).status,403);
+  const revoked = await api(`/admin/accounts/${ids.accessTarget}`,ids.additionalAdmin,"PATCH",{isActive:true,role:"talent",confirmRoleChange:true});
+  assert.equal(revoked.status,200);
+  assert.equal((await api("/admin/overview",ids.accessTarget)).status,403);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",[ids.accessTarget])).rows[0].n,0);
+});
+test("trusted bootstrap grants require one verified primary email and are audited", async () => {
+  const verifiedUser: ClerkEmailUser = {
+    id: ids.bootstrapTarget,
+    primaryEmailAddressId: "primary",
+    emailAddresses: [
+      { id: "primary", emailAddress: "bootstrap@example.invalid", verification: { status: "verified" } },
+      { id: "secondary", emailAddress: "other@example.invalid", verification: { status: "verified" } },
+    ],
+  };
+  assert.equal(findVerifiedPrimaryEmailUser([verifiedUser],"BOOTSTRAP@example.invalid").id,ids.bootstrapTarget);
+  assert.throws(() => findVerifiedPrimaryEmailUser([{
+    ...verifiedUser,
+    emailAddresses: [{ id: "primary", emailAddress: "bootstrap@example.invalid", verification: { status: "unverified" } }],
+  }],"bootstrap@example.invalid"),/No user has this verified primary email/);
+  const result = await grantAdminUser({userId:ids.bootstrapTarget,email:"bootstrap@example.invalid",operatorUserId:ids.recruiter});
+  assert.deepEqual(result,{granted:true,protectedOwner:false});
+  assert.equal((await api("/admin/overview",ids.bootstrapTarget)).status,200);
+  const audit = await pool.query(`SELECT actor_user_id,from_role,to_role FROM jusoor_role_audit
+    WHERE target_user_id=$1 ORDER BY id DESC LIMIT 1`,[ids.bootstrapTarget]);
+  assert.deepEqual(audit.rows[0],{actor_user_id:ids.recruiter,from_role:"talent",to_role:"admin"});
+});
 test("role-change history paginates beyond 50 entries and stays owner-only", async () => {
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
     SELECT $1,CASE WHEN n=55 THEN $3 ELSE $2 || '-' || n::text END,'talent','recruiter' FROM generate_series(1,55) n`,
@@ -421,7 +476,7 @@ test("role-change history paginates beyond 50 entries and stays owner-only", asy
   [ids.recruiter,`${prefix}-history`]);
   await pool.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role,changed_at)
     VALUES ($1,$2,'talent','recruiter','2001-01-01T00:00:00.000Z')`,[ids.recruiter,ids.noEmail]);
-  for (const who of [ids.legacyAdmin,ids.scopedRecruiter,ids.c1]) {
+  for (const who of [ids.legacyAdmin,ids.additionalAdmin,ids.scopedRecruiter,ids.c1]) {
     assert.equal((await api(`/admin/role-changes?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
     assert.equal((await apiText(`/admin/role-changes/export?staffUserId=${encodeURIComponent(ids.scopedRecruiter)}`,who)).status,403);
     assert.equal((await apiText("/admin/role-changes/export",who)).status,403);

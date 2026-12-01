@@ -13,4 +13,6 @@ export interface AdminAccount {
   role: AdminAccountRole;
   isActive: boolean;
   createdAt: string;
+  isProtectedOwner?: boolean;
+  hasAdminAccess?: boolean;
 }

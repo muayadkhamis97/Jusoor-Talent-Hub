@@ -100,8 +100,11 @@ router.patch("/approvals/:kind/:id", async (req, res): Promise<void> => {
   }
 });
 router.get("/overview", async (_req, res) => {
+  const actor = actorOf(res)!;
   const [accounts, invites, talents, jobs, applications, roleChanges] = await Promise.all([
-    pool.query(`SELECT clerk_user_id AS "userId",COALESCE(email,'') AS email,role,is_active AS "isActive",created_at::text AS "createdAt" FROM jusoor_users ORDER BY created_at DESC,clerk_user_id`),
+    pool.query(`SELECT u.clerk_user_id AS "userId",COALESCE(u.email,'') AS email,u.role,u.is_active AS "isActive",u.created_at::text AS "createdAt",
+        EXISTS(SELECT 1 FROM jusoor_admin_grants g WHERE g.user_id=u.clerk_user_id) AS "hasAdminGrant"
+      FROM jusoor_users u ORDER BY u.created_at DESC,u.clerk_user_id`),
     pool.query(`SELECT id,email,role,created_at::text AS "createdAt" FROM jusoor_invitations WHERE status='pending' ORDER BY created_at DESC`),
     pool.query("SELECT count(*)::int AS count FROM jusoor_talents WHERE is_example=false"),
     pool.query("SELECT count(*)::int AS count FROM jusoor_jobs WHERE is_example=false"),
@@ -111,8 +114,14 @@ router.get("/overview", async (_req, res) => {
       FROM jusoor_role_audit ORDER BY changed_at DESC,id DESC LIMIT 50`),
   ]);
   res.json(GetAdminOverviewResponse.parse({
-    accounts: accounts.rows, invites: invites.rows,
+    accounts: accounts.rows.map(({ hasAdminGrant, ...account }) => ({
+      ...account,
+      isProtectedOwner: isConfiguredOwner(account.userId),
+      hasAdminAccess: account.role === "admin" && (isConfiguredOwner(account.userId) || hasAdminGrant),
+    })),
+    invites: invites.rows,
     roleChanges: roleChanges.rows,
+    canManageRecruiters: isConfiguredOwner(actor.userId),
     counts: { talents: talents.rows[0].count, jobs: jobs.rows[0].count, applications: applications.rows[0].count },
   }));
 });
@@ -184,7 +193,11 @@ router.get("/role-changes/export", async (req, res): Promise<void> => {
 });
 router.post("/invites", async (req, res) => {
   const parsed = CreateAdminInviteBody.safeParse(req.body);
-  if (!parsed.success) { res.status(400).json({ error: "Enter a valid email and choose recruiter or talent." }); return; }
+  if (!parsed.success) { res.status(400).json({ error: "Enter a valid email and choose an allowed account role." }); return; }
+  const actor = actorOf(res)!;
+  if (parsed.data.role === "recruiter" && !isConfiguredOwner(actor.userId)) {
+    res.status(403).json({ error: "Only the configured owner can invite recruiters." }); return;
+  }
   const email = parsed.data.email.trim().toLowerCase();
   const existing = await pool.query(
     `SELECT 1 FROM jusoor_users WHERE email=$1 UNION ALL SELECT 1 FROM jusoor_invitations WHERE email=$1 AND status='pending'`, [email]);
@@ -231,21 +244,42 @@ router.patch("/accounts/:userId", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const existing = await client.query("SELECT role,is_active FROM jusoor_users WHERE clerk_user_id=$1 FOR UPDATE", [params.data.userId]);
+    const existing = await client.query(
+      `SELECT role,is_active,
+        EXISTS(SELECT 1 FROM jusoor_admin_grants g WHERE g.user_id=jusoor_users.clerk_user_id) AS "hasAdminGrant"
+       FROM jusoor_users WHERE clerk_user_id=$1 FOR UPDATE`, [params.data.userId]);
     if (!existing.rows[0]) {
       await client.query("ROLLBACK");
       res.status(404).json({ error: "Account not found or cannot be changed." }); return;
     }
+    if ((existing.rows[0].role === "recruiter" || parsed.data.role === "recruiter") && !isConfiguredOwner(userId)) {
+      await client.query("ROLLBACK");
+      res.status(403).json({ error: "Only the configured owner can grant or revoke recruiter access." }); return;
+    }
+    const previousRole = existing.rows[0].role === "admin" && !existing.rows[0].hasAdminGrant
+      ? "unassigned"
+      : existing.rows[0].role;
+    const nextRole = parsed.data.role ?? existing.rows[0].role;
+    const roleAccessChanged = parsed.data.role !== undefined && previousRole !== nextRole;
     const result = await client.query(
       `UPDATE jusoor_users SET is_active=$1,role=COALESCE($2,role) WHERE clerk_user_id=$3
        RETURNING clerk_user_id AS "userId",COALESCE(email,'') AS email,role,is_active AS "isActive",created_at::text AS "createdAt"`,
       [parsed.data.isActive,parsed.data.role ?? null,params.data.userId]);
-    if (parsed.data.role !== undefined && parsed.data.role !== existing.rows[0].role) {
+    if (parsed.data.role === "admin") {
+      await client.query("INSERT INTO jusoor_admin_grants(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [params.data.userId]);
+    } else if (parsed.data.role !== undefined) {
+      await client.query("DELETE FROM jusoor_admin_grants WHERE user_id=$1", [params.data.userId]);
+    }
+    if (roleAccessChanged) {
       await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
-        VALUES ($1,$2,$3,$4)`, [userId,params.data.userId,existing.rows[0].role,parsed.data.role]);
+        VALUES ($1,$2,$3,$4)`, [userId,params.data.userId,previousRole,nextRole]);
     }
     await client.query("COMMIT");
-    res.json(UpdateAdminAccountResponse.parse(result.rows[0]));
+    res.json(UpdateAdminAccountResponse.parse({
+      ...result.rows[0],
+      isProtectedOwner: false,
+      hasAdminAccess: result.rows[0].role === "admin" && (existing.rows[0].hasAdminGrant || parsed.data.role === "admin"),
+    }));
   } catch (err) {
     await client.query("ROLLBACK");
     throw err;

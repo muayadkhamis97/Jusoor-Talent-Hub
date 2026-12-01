@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Table } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { pool } from "@workspace/db";
-import { ownerHandoffAuditTable, roleAuditTable } from "@workspace/db/schema";
+import { adminGrantsTable, ownerHandoffAuditTable, roleAuditTable } from "@workspace/db/schema";
 import { migrateAccounts } from "../src/lib/migrate-accounts";
 
 const baselineUrl = new URL("../../../lib/db/migrations/0000_recruitment_baseline.sql", import.meta.url);
@@ -91,6 +91,17 @@ function assertAuditModelsAreExported() {
   assert.deepEqual(handoffHistoryIndex.columns.map(({ name, indexConfig }) => [name, indexConfig.order]), [
     ["prepared_at", "desc"], ["id", "desc"],
   ]);
+
+  const adminGrants = getTableConfig(adminGrantsTable);
+  assert.equal(adminGrants.name, "jusoor_admin_grants");
+  assert.deepEqual(adminGrants.columns.map((column) => [
+    column.name, column.getSQLType(), column.notNull, column.hasDefault,
+  ]), [
+    ["user_id", "text", true, false],
+    ["granted_at", "timestamp with time zone", true, true],
+  ]);
+  assert.equal(adminGrants.foreignKeys.length, 1);
+  assert.equal(adminGrants.foreignKeys[0].onDelete, "cascade");
 }
 
 async function runAuditSchemaPush(schema: string) {
@@ -256,6 +267,12 @@ test("fresh database schema initializes repeatedly with defaults, constraints an
     assert.equal((await client.query("SELECT to_regclass('jusoor_owner_handoff_audit') AS name")).rows[0].name, "jusoor_owner_handoff_audit");
     assert.equal((await client.query("SELECT to_regclass('jusoor_media_uploads') AS name")).rows[0].name, "jusoor_media_uploads");
     assert.equal((await client.query("SELECT to_regclass('jusoor_employer_profiles') AS name")).rows[0].name, "jusoor_employer_profiles");
+    assert.equal((await client.query("SELECT to_regclass('jusoor_admin_grants') AS name")).rows[0].name, "jusoor_admin_grants");
+    await client.query("INSERT INTO jusoor_users(clerk_user_id,email,role) VALUES ('admin-grant-fixture','verified@example.invalid','admin')");
+    await client.query("INSERT INTO jusoor_admin_grants(user_id) VALUES ('admin-grant-fixture')");
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id='admin-grant-fixture'")).rows[0].n, 1);
+    await client.query("DELETE FROM jusoor_users WHERE clerk_user_id='admin-grant-fixture'");
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id='admin-grant-fixture'")).rows[0].n, 0);
     const talentColumns = (await client.query("SELECT column_name FROM information_schema.columns WHERE table_name='jusoor_talents'")).rows.map((row: { column_name: string }) => row.column_name);
     for (const column of ["cv_path","cv_name","cv_size","cv_content_type","photo_path","photo_name","photo_size","photo_content_type"]) assert(talentColumns.includes(column));
     await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)

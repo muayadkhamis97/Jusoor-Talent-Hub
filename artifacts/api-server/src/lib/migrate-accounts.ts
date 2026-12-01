@@ -11,7 +11,7 @@ export async function migrateAccounts(
   const ownClient = connection ? null : await pool.connect();
   const client = connection ?? ownClient!;
   try {
-    for (const filename of ["0000_recruitment_baseline.sql", "0001_secure_accounts.sql", "0002_role_audit.sql", "0003_owner_handoff_audit.sql", "0004_private_profile_media.sql"]) {
+    for (const filename of ["0000_recruitment_baseline.sql", "0001_secure_accounts.sql", "0002_role_audit.sql", "0003_owner_handoff_audit.sql", "0004_private_profile_media.sql", "0005_admin_grants.sql"]) {
       await client.query(await readFile(new URL(filename, directory), "utf8"));
     }
   } catch (err) {

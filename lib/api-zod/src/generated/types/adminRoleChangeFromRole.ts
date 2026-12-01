@@ -14,4 +14,5 @@ export const AdminRoleChangeFromRole = {
   recruiter: 'recruiter',
   talent: 'talent',
   employer: 'employer',
+  unassigned: 'unassigned',
 } as const;

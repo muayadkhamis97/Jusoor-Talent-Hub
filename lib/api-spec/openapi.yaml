@@ -560,14 +560,14 @@ components:
       required: [email, role]
       properties:
         email: { type: string, format: email, maxLength: 320 }
-        role: { type: string, enum: [recruiter, talent] }
+        role: { type: string, enum: [admin, recruiter, talent] }
     AdminInvite:
       type: object
       required: [id, email, role, createdAt]
       properties:
         id: { type: integer }
         email: { type: string }
-        role: { type: string, enum: [recruiter, talent] }
+        role: { type: string, enum: [admin, recruiter, talent] }
         createdAt: { type: string }
     AdminAccount:
       type: object
@@ -578,20 +578,23 @@ components:
         role: { type: string, enum: [admin, recruiter, talent, employer] }
         isActive: { type: boolean }
         createdAt: { type: string }
+        isProtectedOwner: { type: boolean }
+        hasAdminAccess: { type: boolean }
     AdminAccountUpdate:
       type: object
       required: [isActive]
       properties:
         isActive: { type: boolean }
-        role: { type: string, enum: [recruiter, talent, employer] }
+        role: { type: string, enum: [admin, recruiter, talent, employer] }
         confirmRoleChange: { type: boolean }
     AdminOverview:
       type: object
-      required: [accounts, invites, roleChanges, counts]
+      required: [accounts, invites, roleChanges, counts, canManageRecruiters]
       properties:
         accounts: { type: array, items: { $ref: "#/components/schemas/AdminAccount" } }
         invites: { type: array, items: { $ref: "#/components/schemas/AdminInvite" } }
         roleChanges: { type: array, items: { $ref: "#/components/schemas/AdminRoleChange" } }
+        canManageRecruiters: { type: boolean }
         counts:
           type: object
           required: [talents, jobs, applications]
@@ -658,8 +661,8 @@ components:
       properties:
         actorUserId: { type: string }
         targetUserId: { type: string }
-        fromRole: { type: string, enum: [admin, recruiter, talent, employer] }
-        toRole: { type: string, enum: [recruiter, talent, employer] }
+        fromRole: { type: string, enum: [admin, recruiter, talent, employer, unassigned] }
+        toRole: { type: string, enum: [admin, recruiter, talent, employer] }
         changedAt: { type: string }
     AdminRoleChangesPage:
       type: object
