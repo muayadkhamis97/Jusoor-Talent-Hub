@@ -484,9 +484,18 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(candidateProfileName);
       expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(hiringNote);
       expect(JSON.stringify(secondEmployerApplicationResponse.body)).not.toContain(unsavedHiringDraft);
+      const secondEmployerApplicationId = secondEmployerApplicationResponse.body[0].id as number;
+      await secondReviewerCard.getByTestId(`button-stage-${secondEmployerApplicationId}-interview`).click();
       await secondNotesField.fill(secondHiringNote);
       await secondReviewerCard.getByRole('button', { name: 'Save notes' }).click();
       await expect(secondReviewerCard.getByTestId(/^status-save-/)).toContainText('Saved');
+      const savedSecondEmployerApplicationResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/applications', { cache: 'no-store' });
+        return { status: response.status, body: await response.json() };
+      });
+      expect(savedSecondEmployerApplicationResponse.status).toBe(200);
+      expect(savedSecondEmployerApplicationResponse.body[0].stage).toBe('Interview');
+      expect(savedSecondEmployerApplicationResponse.body[0].notes).toBe(secondHiringNote);
       await secondNotesField.fill(secondUnsavedHiringDraft);
       await signOut(page);
 
@@ -497,6 +506,23 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await signIn(page, employer);
       await page.goto('/workspace');
       await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+      const crossEmployerPatch = await page.evaluate(
+        async ({ applicationId, notes }) => {
+          const response = await fetch(`/api/applications/${applicationId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stage: 'Rejected', notes }),
+          });
+          return { status: response.status };
+        },
+        { applicationId: secondEmployerApplicationId, notes: `UNAUTHORIZED-EDIT-${runId}` },
+      );
+      expect(crossEmployerPatch.status).toBe(404);
+      const unchangedApplication = await pool.query<{ stage: string; notes: string }>(
+        'SELECT stage, notes FROM jusoor_applications WHERE id=$1',
+        [secondEmployerApplicationId],
+      );
+      expect(unchangedApplication.rows).toEqual([{ stage: 'Interview', notes: secondHiringNote }]);
       await expect(page.locator('[data-testid^="row-my-job-"]').filter({ hasText: jobTitle })).toBeVisible();
       await expect(page.getByText(secondJobTitle, { exact: true })).toHaveCount(0);
       const returningEmployerApps = page.locator('[data-testid^="card-application-"]');
