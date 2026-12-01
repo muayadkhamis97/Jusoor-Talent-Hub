@@ -7,17 +7,13 @@
  */
 
 export type GetAdminRoleChangesParams = {
-/**
- * @minimum 1
- */
-page?: number;
-/**
- * @minimum 1
- * @maximum 50
- */
-pageSize?: number;
-/**
- * @minLength 1
- */
-staffUserId?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  pageSize?: number;
+  /** @minLength 1 */
+  staffUserId?: string;
 };

@@ -7,8 +7,6 @@
  */
 
 export type ExportAdminRoleChangesParams = {
-/**
- * @minLength 1
- */
-staffUserId?: string;
+  /** @minLength 1 */
+  staffUserId?: string;
 };

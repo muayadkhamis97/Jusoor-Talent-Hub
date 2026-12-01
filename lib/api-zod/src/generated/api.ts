@@ -17,7 +17,7 @@ export const GetAdminOverviewResponse = zod.object({
   "createdAt": zod.string()
 })),
   "invites": zod.array(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "email": zod.string(),
   "role": zod.enum(['recruiter', 'talent']),
   "createdAt": zod.string()
@@ -30,9 +30,9 @@ export const GetAdminOverviewResponse = zod.object({
   "changedAt": zod.string()
 })),
   "counts": zod.object({
-  "talents": zod.number().int(),
-  "jobs": zod.number().int(),
-  "applications": zod.number().int()
+  "talents": zod.int(),
+  "jobs": zod.int(),
+  "applications": zod.int()
 })
 })
 
@@ -42,14 +42,14 @@ export const GetAdminOverviewResponse = zod.object({
  */
 export const GetAdminApprovalsResponse = zod.object({
   "talents": zod.array(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "name": zod.string(),
   "role": zod.string(),
   "location": zod.string(),
   "createdAt": zod.string()
 })),
   "jobs": zod.array(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "title": zod.string(),
   "company": zod.string(),
   "location": zod.string(),
@@ -57,11 +57,11 @@ export const GetAdminApprovalsResponse = zod.object({
   "createdAt": zod.string()
 })),
   "applications": zod.array(zod.object({
-  "id": zod.number().int(),
-  "talentId": zod.number().int(),
+  "id": zod.int(),
+  "talentId": zod.int(),
   "talentName": zod.string(),
   "talentRole": zod.string(),
-  "jobId": zod.number().int(),
+  "jobId": zod.int(),
   "jobTitle": zod.string(),
   "company": zod.string(),
   "createdAt": zod.string(),
@@ -72,12 +72,13 @@ export const GetAdminApprovalsResponse = zod.object({
 })
 
 
+export const reviewAdminApprovalPathIdMin = 1;
 
 
 
 export const ReviewAdminApprovalParams = zod.object({
   "kind": zod.enum(['talents', 'jobs', 'applications']),
-  "id": zod.coerce.number().int().min(1)
+  "id": zod.coerce.number().int().min(reviewAdminApprovalPathIdMin)
 })
 
 export const ReviewAdminApprovalBody = zod.object({
@@ -86,21 +87,24 @@ export const ReviewAdminApprovalBody = zod.object({
 
 export const ReviewAdminApprovalResponse = zod.object({
   "kind": zod.enum(['talents', 'jobs', 'applications']),
-  "id": zod.number().int(),
+  "id": zod.int(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected'])
 })
 
 
+export const getAdminRoleChangesQueryPageMin = 1;
 
+export const getAdminRoleChangesQueryPageSizeMin = 1;
 export const getAdminRoleChangesQueryPageSizeMax = 50;
 
+export const getAdminRoleChangesQueryStaffUserIdMin = 1;
 
 
 
 export const GetAdminRoleChangesQueryParams = zod.object({
-  "page": zod.coerce.number().int().min(1).optional(),
-  "pageSize": zod.coerce.number().int().min(1).max(getAdminRoleChangesQueryPageSizeMax).optional(),
-  "staffUserId": zod.coerce.string().min(1).optional()
+  "page": zod.coerce.number().int().min(getAdminRoleChangesQueryPageMin).optional(),
+  "pageSize": zod.coerce.number().int().min(getAdminRoleChangesQueryPageSizeMin).max(getAdminRoleChangesQueryPageSizeMax).optional(),
+  "staffUserId": zod.coerce.string().min(getAdminRoleChangesQueryStaffUserIdMin).optional()
 })
 
 export const GetAdminRoleChangesResponse = zod.object({
@@ -111,21 +115,22 @@ export const GetAdminRoleChangesResponse = zod.object({
   "toRole": zod.enum(['recruiter', 'talent', 'employer']),
   "changedAt": zod.string()
 })),
-  "page": zod.number().int(),
-  "pageSize": zod.number().int(),
-  "total": zod.number().int(),
-  "totalPages": zod.number().int()
+  "page": zod.int(),
+  "pageSize": zod.int(),
+  "total": zod.int(),
+  "totalPages": zod.int()
 })
 
 
 /**
  * Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
  */
+export const exportAdminRoleChangesQueryStaffUserIdMin = 1;
 
 
 
 export const ExportAdminRoleChangesQueryParams = zod.object({
-  "staffUserId": zod.coerce.string().min(1).optional()
+  "staffUserId": zod.coerce.string().min(exportAdminRoleChangesQueryStaffUserIdMin).optional()
 })
 
 export const ExportAdminRoleChangesResponse = zod.unknown()
@@ -136,12 +141,12 @@ export const createAdminInviteBodyEmailMax = 320;
 
 
 export const CreateAdminInviteBody = zod.object({
-  "email": zod.string().email().max(createAdminInviteBodyEmailMax),
+  "email": zod.email().max(createAdminInviteBodyEmailMax),
   "role": zod.enum(['recruiter', 'talent'])
 })
 
 export const CreateAdminInviteResponse = zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "email": zod.string(),
   "role": zod.enum(['recruiter', 'talent']),
   "createdAt": zod.string()
@@ -213,10 +218,13 @@ export const EnrollAccountResponse = zod.object({
 /**
  * Candidates see owned profiles, employers see applicants to owned jobs, recruiters see all. Never public.
  */
+export const listTalentsResponseOneNameMin = 1;
 export const listTalentsResponseOneNameMax = 120;
 
+export const listTalentsResponseOneRoleMin = 1;
 export const listTalentsResponseOneRoleMax = 120;
 
+export const listTalentsResponseOneLocationMin = 1;
 export const listTalentsResponseOneLocationMax = 120;
 
 export const listTalentsResponseOneSkillsMax = 15;
@@ -229,35 +237,38 @@ export const listTalentsResponseOneBioMax = 3000;
 
 
 export const ListTalentsResponseItem = zod.object({
-  "name": zod.string().min(1).max(listTalentsResponseOneNameMax),
-  "role": zod.string().min(1).max(listTalentsResponseOneRoleMax),
-  "location": zod.string().min(1).max(listTalentsResponseOneLocationMax),
+  "name": zod.string().min(listTalentsResponseOneNameMin).max(listTalentsResponseOneNameMax),
+  "role": zod.string().min(listTalentsResponseOneRoleMin).max(listTalentsResponseOneRoleMax),
+  "location": zod.string().min(listTalentsResponseOneLocationMin).max(listTalentsResponseOneLocationMax),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "skills": zod.array(zod.string()).max(listTalentsResponseOneSkillsMax),
-  "experience": zod.number().int().min(listTalentsResponseOneExperienceMin).max(listTalentsResponseOneExperienceMax),
+  "experience": zod.int().min(listTalentsResponseOneExperienceMin).max(listTalentsResponseOneExperienceMax),
   "bio": zod.string().max(listTalentsResponseOneBioMax),
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
-  "cvSize": zod.number().int().nullable(),
+  "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
   "hasCv": zod.boolean(),
   "photoName": zod.string().nullable(),
-  "photoSize": zod.number().int().nullable(),
+  "photoSize": zod.int().nullable(),
   "photoContentType": zod.string().nullable(),
   "hasPhoto": zod.boolean()
 }))
 export const ListTalentsResponse = zod.array(ListTalentsResponseItem)
 
 
+export const createTalentBodyNameMin = 1;
 export const createTalentBodyNameMax = 120;
 
+export const createTalentBodyRoleMin = 1;
 export const createTalentBodyRoleMax = 120;
 
+export const createTalentBodyLocationMin = 1;
 export const createTalentBodyLocationMax = 120;
 
 export const createTalentBodySkillsMax = 15;
@@ -270,20 +281,23 @@ export const createTalentBodyBioMax = 3000;
 
 
 export const CreateTalentBody = zod.object({
-  "name": zod.string().min(1).max(createTalentBodyNameMax),
-  "role": zod.string().min(1).max(createTalentBodyRoleMax),
-  "location": zod.string().min(1).max(createTalentBodyLocationMax),
+  "name": zod.string().min(createTalentBodyNameMin).max(createTalentBodyNameMax),
+  "role": zod.string().min(createTalentBodyRoleMin).max(createTalentBodyRoleMax),
+  "location": zod.string().min(createTalentBodyLocationMin).max(createTalentBodyLocationMax),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "skills": zod.array(zod.string()).max(createTalentBodySkillsMax),
-  "experience": zod.number().int().min(createTalentBodyExperienceMin).max(createTalentBodyExperienceMax),
+  "experience": zod.int().min(createTalentBodyExperienceMin).max(createTalentBodyExperienceMax),
   "bio": zod.string().max(createTalentBodyBioMax),
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 })
 
+export const createTalentResponseOneNameMin = 1;
 export const createTalentResponseOneNameMax = 120;
 
+export const createTalentResponseOneRoleMin = 1;
 export const createTalentResponseOneRoleMax = 120;
 
+export const createTalentResponseOneLocationMin = 1;
 export const createTalentResponseOneLocationMax = 120;
 
 export const createTalentResponseOneSkillsMax = 15;
@@ -296,25 +310,25 @@ export const createTalentResponseOneBioMax = 3000;
 
 
 export const CreateTalentResponse = zod.object({
-  "name": zod.string().min(1).max(createTalentResponseOneNameMax),
-  "role": zod.string().min(1).max(createTalentResponseOneRoleMax),
-  "location": zod.string().min(1).max(createTalentResponseOneLocationMax),
+  "name": zod.string().min(createTalentResponseOneNameMin).max(createTalentResponseOneNameMax),
+  "role": zod.string().min(createTalentResponseOneRoleMin).max(createTalentResponseOneRoleMax),
+  "location": zod.string().min(createTalentResponseOneLocationMin).max(createTalentResponseOneLocationMax),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "skills": zod.array(zod.string()).max(createTalentResponseOneSkillsMax),
-  "experience": zod.number().int().min(createTalentResponseOneExperienceMin).max(createTalentResponseOneExperienceMax),
+  "experience": zod.int().min(createTalentResponseOneExperienceMin).max(createTalentResponseOneExperienceMax),
   "bio": zod.string().max(createTalentResponseOneBioMax),
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
-  "cvSize": zod.number().int().nullable(),
+  "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
   "hasCv": zod.boolean(),
   "photoName": zod.string().nullable(),
-  "photoSize": zod.number().int().nullable(),
+  "photoSize": zod.int().nullable(),
   "photoContentType": zod.string().nullable(),
   "hasPhoto": zod.boolean()
 }))
@@ -324,10 +338,13 @@ export const UpdateTalentParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const updateTalentBodyNameMin = 1;
 export const updateTalentBodyNameMax = 120;
 
+export const updateTalentBodyRoleMin = 1;
 export const updateTalentBodyRoleMax = 120;
 
+export const updateTalentBodyLocationMin = 1;
 export const updateTalentBodyLocationMax = 120;
 
 export const updateTalentBodySkillsMax = 15;
@@ -340,20 +357,23 @@ export const updateTalentBodyBioMax = 3000;
 
 
 export const UpdateTalentBody = zod.object({
-  "name": zod.string().min(1).max(updateTalentBodyNameMax),
-  "role": zod.string().min(1).max(updateTalentBodyRoleMax),
-  "location": zod.string().min(1).max(updateTalentBodyLocationMax),
+  "name": zod.string().min(updateTalentBodyNameMin).max(updateTalentBodyNameMax),
+  "role": zod.string().min(updateTalentBodyRoleMin).max(updateTalentBodyRoleMax),
+  "location": zod.string().min(updateTalentBodyLocationMin).max(updateTalentBodyLocationMax),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "skills": zod.array(zod.string()).max(updateTalentBodySkillsMax),
-  "experience": zod.number().int().min(updateTalentBodyExperienceMin).max(updateTalentBodyExperienceMax),
+  "experience": zod.int().min(updateTalentBodyExperienceMin).max(updateTalentBodyExperienceMax),
   "bio": zod.string().max(updateTalentBodyBioMax),
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 })
 
+export const updateTalentResponseOneNameMin = 1;
 export const updateTalentResponseOneNameMax = 120;
 
+export const updateTalentResponseOneRoleMin = 1;
 export const updateTalentResponseOneRoleMax = 120;
 
+export const updateTalentResponseOneLocationMin = 1;
 export const updateTalentResponseOneLocationMax = 120;
 
 export const updateTalentResponseOneSkillsMax = 15;
@@ -366,25 +386,25 @@ export const updateTalentResponseOneBioMax = 3000;
 
 
 export const UpdateTalentResponse = zod.object({
-  "name": zod.string().min(1).max(updateTalentResponseOneNameMax),
-  "role": zod.string().min(1).max(updateTalentResponseOneRoleMax),
-  "location": zod.string().min(1).max(updateTalentResponseOneLocationMax),
+  "name": zod.string().min(updateTalentResponseOneNameMin).max(updateTalentResponseOneNameMax),
+  "role": zod.string().min(updateTalentResponseOneRoleMin).max(updateTalentResponseOneRoleMax),
+  "location": zod.string().min(updateTalentResponseOneLocationMin).max(updateTalentResponseOneLocationMax),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "skills": zod.array(zod.string()).max(updateTalentResponseOneSkillsMax),
-  "experience": zod.number().int().min(updateTalentResponseOneExperienceMin).max(updateTalentResponseOneExperienceMax),
+  "experience": zod.int().min(updateTalentResponseOneExperienceMin).max(updateTalentResponseOneExperienceMax),
   "bio": zod.string().max(updateTalentResponseOneBioMax),
   "availability": zod.enum(['Available', 'Open to offers', 'Unavailable'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "cvName": zod.string().nullable(),
-  "cvSize": zod.number().int().nullable(),
+  "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
   "hasCv": zod.boolean(),
   "photoName": zod.string().nullable(),
-  "photoSize": zod.number().int().nullable(),
+  "photoSize": zod.int().nullable(),
   "photoContentType": zod.string().nullable(),
   "hasPhoto": zod.boolean()
 }))
@@ -401,21 +421,23 @@ export const RequestTalentCvUploadParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const requestTalentCvUploadBodyNameMin = 1;
 export const requestTalentCvUploadBodyNameMax = 180;
 
+export const requestTalentCvUploadBodySizeMin = 1;
 export const requestTalentCvUploadBodySizeMax = 10485760;
 
 
 
 export const RequestTalentCvUploadBody = zod.object({
-  "name": zod.string().min(1).max(requestTalentCvUploadBodyNameMax),
-  "size": zod.number().int().min(1).max(requestTalentCvUploadBodySizeMax),
+  "name": zod.string().min(requestTalentCvUploadBodyNameMin).max(requestTalentCvUploadBodyNameMax),
+  "size": zod.int().min(requestTalentCvUploadBodySizeMin).max(requestTalentCvUploadBodySizeMax),
   "contentType": zod.enum(['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
 })
 
 export const RequestTalentCvUploadResponse = zod.object({
-  "uploadUrl": zod.string().url(),
-  "uploadId": zod.number().int()
+  "uploadUrl": zod.url(),
+  "uploadId": zod.int()
 })
 
 
@@ -423,16 +445,17 @@ export const CompleteTalentCvUploadParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const completeTalentCvUploadBodyUploadIdMin = 1;
 
 
 
 export const CompleteTalentCvUploadBody = zod.object({
-  "uploadId": zod.number().int().min(1)
+  "uploadId": zod.int().min(completeTalentCvUploadBodyUploadIdMin)
 })
 
 export const CompleteTalentCvUploadResponse = zod.object({
   "name": zod.string(),
-  "size": zod.number().int(),
+  "size": zod.int(),
   "contentType": zod.string()
 })
 
@@ -451,21 +474,23 @@ export const RequestTalentPhotoUploadParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const requestTalentPhotoUploadBodyNameMin = 1;
 export const requestTalentPhotoUploadBodyNameMax = 180;
 
+export const requestTalentPhotoUploadBodySizeMin = 1;
 export const requestTalentPhotoUploadBodySizeMax = 5242880;
 
 
 
 export const RequestTalentPhotoUploadBody = zod.object({
-  "name": zod.string().min(1).max(requestTalentPhotoUploadBodyNameMax),
-  "size": zod.number().int().min(1).max(requestTalentPhotoUploadBodySizeMax),
+  "name": zod.string().min(requestTalentPhotoUploadBodyNameMin).max(requestTalentPhotoUploadBodyNameMax),
+  "size": zod.int().min(requestTalentPhotoUploadBodySizeMin).max(requestTalentPhotoUploadBodySizeMax),
   "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp'])
 })
 
 export const RequestTalentPhotoUploadResponse = zod.object({
-  "uploadUrl": zod.string().url(),
-  "uploadId": zod.number().int()
+  "uploadUrl": zod.url(),
+  "uploadId": zod.int()
 })
 
 
@@ -473,16 +498,17 @@ export const CompleteTalentPhotoUploadParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const completeTalentPhotoUploadBodyUploadIdMin = 1;
 
 
 
 export const CompleteTalentPhotoUploadBody = zod.object({
-  "uploadId": zod.number().int().min(1)
+  "uploadId": zod.int().min(completeTalentPhotoUploadBodyUploadIdMin)
 })
 
 export const CompleteTalentPhotoUploadResponse = zod.object({
   "name": zod.string(),
-  "size": zod.number().int(),
+  "size": zod.int(),
   "contentType": zod.string()
 })
 
@@ -503,29 +529,32 @@ export const GetEmployerProfileResponse = zod.object({
 })
 
 
+export const requestEmployerLogoUploadBodyNameMin = 1;
 export const requestEmployerLogoUploadBodyNameMax = 180;
 
+export const requestEmployerLogoUploadBodySizeMin = 1;
 export const requestEmployerLogoUploadBodySizeMax = 5242880;
 
 
 
 export const RequestEmployerLogoUploadBody = zod.object({
-  "name": zod.string().min(1).max(requestEmployerLogoUploadBodyNameMax),
-  "size": zod.number().int().min(1).max(requestEmployerLogoUploadBodySizeMax),
+  "name": zod.string().min(requestEmployerLogoUploadBodyNameMin).max(requestEmployerLogoUploadBodyNameMax),
+  "size": zod.int().min(requestEmployerLogoUploadBodySizeMin).max(requestEmployerLogoUploadBodySizeMax),
   "contentType": zod.enum(['image/png', 'image/jpeg', 'image/webp'])
 })
 
 export const RequestEmployerLogoUploadResponse = zod.object({
-  "uploadUrl": zod.string().url(),
-  "uploadId": zod.number().int()
+  "uploadUrl": zod.url(),
+  "uploadId": zod.int()
 })
 
 
+export const completeEmployerLogoUploadBodyUploadIdMin = 1;
 
 
 
 export const CompleteEmployerLogoUploadBody = zod.object({
-  "uploadId": zod.number().int().min(1)
+  "uploadId": zod.int().min(completeEmployerLogoUploadBodyUploadIdMin)
 })
 
 export const CompleteEmployerLogoUploadResponse = zod.object({
@@ -553,31 +582,35 @@ export const DownloadJobCompanyLogoResponse = zod.unknown()
 /**
  * Public open jobs; authenticated employers also see owned closed jobs and recruiters see all. Counts are private to managers.
  */
+export const listJobsResponseOneTitleMin = 1;
 export const listJobsResponseOneTitleMax = 150;
 
+export const listJobsResponseOneCompanyMin = 1;
 export const listJobsResponseOneCompanyMax = 150;
 
+export const listJobsResponseOneLocationMin = 1;
 export const listJobsResponseOneLocationMax = 120;
 
 export const listJobsResponseOneSalaryMax = 120;
 
+export const listJobsResponseOneDescriptionMin = 1;
 export const listJobsResponseOneDescriptionMax = 5000;
 
 
 
 export const ListJobsResponseItem = zod.object({
-  "title": zod.string().min(1).max(listJobsResponseOneTitleMax),
-  "company": zod.string().min(1).max(listJobsResponseOneCompanyMax),
-  "location": zod.string().min(1).max(listJobsResponseOneLocationMax),
+  "title": zod.string().min(listJobsResponseOneTitleMin).max(listJobsResponseOneTitleMax),
+  "company": zod.string().min(listJobsResponseOneCompanyMin).max(listJobsResponseOneCompanyMax),
+  "location": zod.string().min(listJobsResponseOneLocationMin).max(listJobsResponseOneLocationMax),
   "type": zod.enum(['Full-time', 'Part-time', 'Contract']),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "salary": zod.string().max(listJobsResponseOneSalaryMax),
-  "description": zod.string().min(1).max(listJobsResponseOneDescriptionMax),
+  "description": zod.string().min(listJobsResponseOneDescriptionMin).max(listJobsResponseOneDescriptionMax),
   "status": zod.enum(['Open', 'Closed'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int(),
+  "applicationCount": zod.int(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "companyLogoUrl": zod.string().nullable()
@@ -585,54 +618,62 @@ export const ListJobsResponseItem = zod.object({
 export const ListJobsResponse = zod.array(ListJobsResponseItem)
 
 
+export const createJobBodyTitleMin = 1;
 export const createJobBodyTitleMax = 150;
 
+export const createJobBodyCompanyMin = 1;
 export const createJobBodyCompanyMax = 150;
 
+export const createJobBodyLocationMin = 1;
 export const createJobBodyLocationMax = 120;
 
 export const createJobBodySalaryMax = 120;
 
+export const createJobBodyDescriptionMin = 1;
 export const createJobBodyDescriptionMax = 5000;
 
 
 
 export const CreateJobBody = zod.object({
-  "title": zod.string().min(1).max(createJobBodyTitleMax),
-  "company": zod.string().min(1).max(createJobBodyCompanyMax),
-  "location": zod.string().min(1).max(createJobBodyLocationMax),
+  "title": zod.string().min(createJobBodyTitleMin).max(createJobBodyTitleMax),
+  "company": zod.string().min(createJobBodyCompanyMin).max(createJobBodyCompanyMax),
+  "location": zod.string().min(createJobBodyLocationMin).max(createJobBodyLocationMax),
   "type": zod.enum(['Full-time', 'Part-time', 'Contract']),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "salary": zod.string().max(createJobBodySalaryMax),
-  "description": zod.string().min(1).max(createJobBodyDescriptionMax),
+  "description": zod.string().min(createJobBodyDescriptionMin).max(createJobBodyDescriptionMax),
   "status": zod.enum(['Open', 'Closed'])
 })
 
+export const createJobResponseOneTitleMin = 1;
 export const createJobResponseOneTitleMax = 150;
 
+export const createJobResponseOneCompanyMin = 1;
 export const createJobResponseOneCompanyMax = 150;
 
+export const createJobResponseOneLocationMin = 1;
 export const createJobResponseOneLocationMax = 120;
 
 export const createJobResponseOneSalaryMax = 120;
 
+export const createJobResponseOneDescriptionMin = 1;
 export const createJobResponseOneDescriptionMax = 5000;
 
 
 
 export const CreateJobResponse = zod.object({
-  "title": zod.string().min(1).max(createJobResponseOneTitleMax),
-  "company": zod.string().min(1).max(createJobResponseOneCompanyMax),
-  "location": zod.string().min(1).max(createJobResponseOneLocationMax),
+  "title": zod.string().min(createJobResponseOneTitleMin).max(createJobResponseOneTitleMax),
+  "company": zod.string().min(createJobResponseOneCompanyMin).max(createJobResponseOneCompanyMax),
+  "location": zod.string().min(createJobResponseOneLocationMin).max(createJobResponseOneLocationMax),
   "type": zod.enum(['Full-time', 'Part-time', 'Contract']),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "salary": zod.string().max(createJobResponseOneSalaryMax),
-  "description": zod.string().min(1).max(createJobResponseOneDescriptionMax),
+  "description": zod.string().min(createJobResponseOneDescriptionMin).max(createJobResponseOneDescriptionMax),
   "status": zod.enum(['Open', 'Closed'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int(),
+  "applicationCount": zod.int(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "companyLogoUrl": zod.string().nullable()
@@ -643,54 +684,62 @@ export const UpdateJobParams = zod.object({
   "id": zod.coerce.number().int()
 })
 
+export const updateJobBodyTitleMin = 1;
 export const updateJobBodyTitleMax = 150;
 
+export const updateJobBodyCompanyMin = 1;
 export const updateJobBodyCompanyMax = 150;
 
+export const updateJobBodyLocationMin = 1;
 export const updateJobBodyLocationMax = 120;
 
 export const updateJobBodySalaryMax = 120;
 
+export const updateJobBodyDescriptionMin = 1;
 export const updateJobBodyDescriptionMax = 5000;
 
 
 
 export const UpdateJobBody = zod.object({
-  "title": zod.string().min(1).max(updateJobBodyTitleMax),
-  "company": zod.string().min(1).max(updateJobBodyCompanyMax),
-  "location": zod.string().min(1).max(updateJobBodyLocationMax),
+  "title": zod.string().min(updateJobBodyTitleMin).max(updateJobBodyTitleMax),
+  "company": zod.string().min(updateJobBodyCompanyMin).max(updateJobBodyCompanyMax),
+  "location": zod.string().min(updateJobBodyLocationMin).max(updateJobBodyLocationMax),
   "type": zod.enum(['Full-time', 'Part-time', 'Contract']),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "salary": zod.string().max(updateJobBodySalaryMax),
-  "description": zod.string().min(1).max(updateJobBodyDescriptionMax),
+  "description": zod.string().min(updateJobBodyDescriptionMin).max(updateJobBodyDescriptionMax),
   "status": zod.enum(['Open', 'Closed'])
 })
 
+export const updateJobResponseOneTitleMin = 1;
 export const updateJobResponseOneTitleMax = 150;
 
+export const updateJobResponseOneCompanyMin = 1;
 export const updateJobResponseOneCompanyMax = 150;
 
+export const updateJobResponseOneLocationMin = 1;
 export const updateJobResponseOneLocationMax = 120;
 
 export const updateJobResponseOneSalaryMax = 120;
 
+export const updateJobResponseOneDescriptionMin = 1;
 export const updateJobResponseOneDescriptionMax = 5000;
 
 
 
 export const UpdateJobResponse = zod.object({
-  "title": zod.string().min(1).max(updateJobResponseOneTitleMax),
-  "company": zod.string().min(1).max(updateJobResponseOneCompanyMax),
-  "location": zod.string().min(1).max(updateJobResponseOneLocationMax),
+  "title": zod.string().min(updateJobResponseOneTitleMin).max(updateJobResponseOneTitleMax),
+  "company": zod.string().min(updateJobResponseOneCompanyMin).max(updateJobResponseOneCompanyMax),
+  "location": zod.string().min(updateJobResponseOneLocationMin).max(updateJobResponseOneLocationMax),
   "type": zod.enum(['Full-time', 'Part-time', 'Contract']),
   "category": zod.enum(['Design', 'Engineering', 'Marketing', 'Product', 'Business']),
   "salary": zod.string().max(updateJobResponseOneSalaryMax),
-  "description": zod.string().min(1).max(updateJobResponseOneDescriptionMax),
+  "description": zod.string().min(updateJobResponseOneDescriptionMin).max(updateJobResponseOneDescriptionMax),
   "status": zod.enum(['Open', 'Closed'])
 }).and(zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "createdAt": zod.string(),
-  "applicationCount": zod.number().int(),
+  "applicationCount": zod.int(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
   "companyLogoUrl": zod.string().nullable()
@@ -709,9 +758,9 @@ export const DeleteJobResponse = zod.void()
  */
 export const ListApplicationsResponseItem = zod.object({
   "canManage": zod.boolean(),
-  "id": zod.number().int(),
-  "talentId": zod.number().int(),
-  "jobId": zod.number().int(),
+  "id": zod.int(),
+  "talentId": zod.int(),
+  "jobId": zod.int(),
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
@@ -730,16 +779,16 @@ export const createApplicationBodyNotesMax = 3000;
 
 
 export const CreateApplicationBody = zod.object({
-  "talentId": zod.number().int(),
-  "jobId": zod.number().int(),
+  "talentId": zod.int(),
+  "jobId": zod.int(),
   "notes": zod.string().max(createApplicationBodyNotesMax)
 })
 
 export const CreateApplicationResponse = zod.object({
   "canManage": zod.boolean(),
-  "id": zod.number().int(),
-  "talentId": zod.number().int(),
-  "jobId": zod.number().int(),
+  "id": zod.int(),
+  "talentId": zod.int(),
+  "jobId": zod.int(),
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
@@ -767,9 +816,9 @@ export const UpdateApplicationBody = zod.object({
 
 export const UpdateApplicationResponse = zod.object({
   "canManage": zod.boolean(),
-  "id": zod.number().int(),
-  "talentId": zod.number().int(),
-  "jobId": zod.number().int(),
+  "id": zod.int(),
+  "talentId": zod.int(),
+  "jobId": zod.int(),
   "notes": zod.string(),
   "coverNote": zod.string(),
   "stage": zod.enum(['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected']),
@@ -790,23 +839,23 @@ export const DeleteApplicationResponse = zod.void()
 
 
 export const GetSummaryResponse = zod.object({
-  "talents": zod.number().int(),
-  "openJobs": zod.number().int(),
-  "applications": zod.number().int(),
-  "hired": zod.number().int(),
+  "talents": zod.int(),
+  "openJobs": zod.int(),
+  "applications": zod.int(),
+  "hired": zod.int(),
   "stages": zod.array(zod.object({
   "name": zod.string(),
-  "count": zod.number().int()
+  "count": zod.int()
 })),
   "categories": zod.array(zod.object({
   "name": zod.string(),
-  "count": zod.number().int()
+  "count": zod.int()
 }))
 })
 
 
 export const ListActivityResponseItem = zod.object({
-  "id": zod.number().int(),
+  "id": zod.int(),
   "message": zod.string(),
   "createdAt": zod.string()
 })
