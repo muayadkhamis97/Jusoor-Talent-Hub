@@ -24,5 +24,7 @@ export * from "./activity";
 export * from "./users";
 export * from "./invitations";
 export * from "./accounts";
+export * from "./role-audit";
+export * from "./owner-handoff-audit";
 export * from "./media-uploads";
 export * from "./employer-profiles";

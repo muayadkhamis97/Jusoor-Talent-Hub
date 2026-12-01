@@ -74,7 +74,7 @@ before(async () => {
   base = `http://127.0.0.1:${address.port}`;
   for (const who of [ids.c1, ids.c2, ids.recruiter]) {
     const result = await api("/talents", who, "POST", talent);
-    assert.equal(result.status, 201);
+    assert.equal(result.status, 201, JSON.stringify(result.body));
     createdTalents.push(result.body.id);
   }
   [t1,t2,legacyTalent] = createdTalents as [number,number,number];
