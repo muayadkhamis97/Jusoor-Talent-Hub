@@ -708,6 +708,57 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await page.reload();
       await expect(page.getByTestId(`select-account-role-${employerUserId}`)).toBeVisible();
       await expect(page.getByText('Owner audit trail', { exact: true })).toBeVisible();
+
+      await page.unroute('**/api/admin/role-changes*');
+      const allStaffRows = Array.from({ length: 20 }, (_, index) => ({
+        actorUserId: adminUserId,
+        targetUserId: employerUserId,
+        fromRole: 'employer',
+        toRole: 'admin',
+        changedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
+      }));
+      const historyRequests: URL[] = [];
+      await page.route('**/api/admin/role-changes*', async (route) => {
+        const requestUrl = new URL(route.request().url());
+        historyRequests.push(requestUrl);
+        const pageNumber = Number(requestUrl.searchParams.get('page') ?? 1);
+        const staffUserId = requestUrl.searchParams.get('staffUserId');
+        const filtered = staffUserId === adminUserId;
+        const roleChanges = allStaffRows;
+        const total = filtered ? 21 : 41;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            roleChanges,
+            page: pageNumber,
+            pageSize: 20,
+            total,
+            totalPages: Math.ceil(total / 20),
+          }),
+        });
+      });
+      await page.reload();
+
+      const historyPage = page.locator('span[aria-live="polite"]');
+      await expect(historyPage).toHaveText('Page 1 of 3');
+      await page.getByRole('button', { name: 'Next page' }).click();
+      await expect(historyPage).toHaveText('Page 2 of 3');
+      await expect(page.getByText('Showing 21–40 of 41', { exact: true })).toBeVisible();
+
+      const staffFilter = page.getByTestId('select-role-change-staff');
+      await staffFilter.selectOption(adminUserId);
+      await expect(historyPage).toHaveText('Page 1 of 2');
+      await expect(page.getByText('Showing 1–20 of 21', { exact: true })).toBeVisible();
+      expect(historyRequests.at(-1)?.searchParams.get('page')).toBe('1');
+      expect(historyRequests.at(-1)?.searchParams.get('staffUserId')).toBe(adminUserId);
+
+      await staffFilter.selectOption('');
+      await expect(historyPage).toHaveText('Page 1 of 3');
+      await expect(page.getByText('Showing 1–20 of 41', { exact: true })).toBeVisible();
+      expect(historyRequests.at(-1)?.searchParams.get('page')).toBe('1');
+      expect(historyRequests.at(-1)?.searchParams.has('staffUserId')).toBe(false);
+
       await page.unroute('**/api/admin/overview');
       await page.unroute('**/api/admin/role-changes*');
       await page.reload();
