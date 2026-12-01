@@ -85,9 +85,11 @@ function managed(row: Record<string, unknown>, actor: Actor | null, kind: "talen
 
 // All table/field/scope identifiers below are fixed in server code, never client input.
 async function insertRecord(table: string, fields: string[], values: unknown[]) {
+  const ownerParameter = fields.indexOf("owner_id") + 1;
+  if (!ownerParameter) throw new Error("Record creation requires an owner.");
   const result = await pool.query(
     `WITH changed AS (INSERT INTO ${table} (${fields.join(",")}) VALUES (${values.map((_, i) => `$${i + 1}`).join(",")}) RETURNING id),
-     logged AS (INSERT INTO jusoor_activity(message,owner_id) SELECT '${table}: record ' || id || ' created',$${values.length} FROM changed)
+     logged AS (INSERT INTO jusoor_activity(message,owner_id) SELECT '${table}: record ' || id || ' created',$${ownerParameter} FROM changed)
      SELECT id FROM changed`, values);
   return result.rows[0].id as number;
 }
@@ -627,7 +629,7 @@ export function createJusoorRouter(
     const d = parsed.data, client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const talent = (await client.query(`SELECT t.id,t.approval_status AS "approvalStatus" FROM jusoor_talents t WHERE (${talentScope(actor, "t", true)}) AND t.id=$2 FOR KEY SHARE`, [actor.userId,d.talentId])).rows[0] as {id:number;approvalStatus:string}|undefined;
+      const talent = (await client.query(`SELECT t.id,t.approval_status AS "approvalStatus" FROM jusoor_talents t WHERE (${talentScope(actor, "t", true)}) AND t.id=$2 FOR SHARE`, [actor.userId,d.talentId])).rows[0] as {id:number;approvalStatus:string}|undefined;
       if (!talent) { await client.query("ROLLBACK"); res.status(404).json({ error: "Talent profile not found." }); return; }
       if (talent.approvalStatus !== "approved") { await client.query("ROLLBACK"); res.status(409).json({ error: "Your talent profile must be approved before you can apply." }); return; }
       const job = (await client.query("SELECT status,approval_status AS \"approvalStatus\",is_example FROM jusoor_jobs WHERE id=$1 FOR UPDATE", [d.jobId])).rows[0] as {status:string;approvalStatus:string;is_example:boolean}|undefined;

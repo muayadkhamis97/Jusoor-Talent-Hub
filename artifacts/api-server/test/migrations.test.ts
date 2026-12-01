@@ -139,7 +139,7 @@ test("earlier verified accounts retain ownership, invitations, roles and disable
   });
 });
 
-async function startup(schema: string) {
+async function startup(schema: string, client: DbClient) {
   const listener = createServer();
   listener.listen(0,"127.0.0.1");
   await once(listener,"listening");
@@ -165,6 +165,13 @@ async function startup(schema: string) {
     ]);
     void ready;
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/healthz`)).status,200);
+    // Model the schema diff applied by Publish, independently of the legacy
+    // account initialization scripts. Do not add production startup-time DDL.
+    await client.query(`
+      ALTER TABLE jusoor_talents ADD COLUMN IF NOT EXISTS approval_status text NOT NULL DEFAULT 'pending';
+      ALTER TABLE jusoor_jobs ADD COLUMN IF NOT EXISTS approval_status text NOT NULL DEFAULT 'approved';
+      ALTER TABLE jusoor_applications ADD COLUMN IF NOT EXISTS approval_status text NOT NULL DEFAULT 'pending';
+    `);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/jobs`)).status,200);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/applications`)).status,401);
   } finally {
@@ -175,15 +182,15 @@ async function startup(schema: string) {
 
 test("real server starts on empty and legacy schemas and can restart safely", async () => {
   await isolatedSchema(async (schema,client) => {
-    await startup(schema);
-    await startup(schema);
+    await startup(schema,client);
+    await startup(schema,client);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_accounts")).rows[0].n,0);
   });
   await isolatedSchema(async (schema,client) => {
     await client.query(await readFile(baselineUrl,"utf8"));
     const { a } = await insertLegacyRows(client);
-    await startup(schema);
-    await startup(schema);
+    await startup(schema,client);
+    await startup(schema,client);
     assert.equal((await client.query("SELECT notes FROM jusoor_applications WHERE id=$1",[a.id])).rows[0].notes, "Private legacy notes");
   });
 });

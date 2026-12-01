@@ -317,10 +317,11 @@ test("internal hiring notes never reach candidates; stage updates still do", asy
   assert.equal(changed.status, 200);
   assert.equal(changed.body.coverNote, "Candidate submission");
   const candidate = await api("/applications",ids.c1);
-  assert.equal(candidate.body[0].stage, "Interview");
-  assert.equal(candidate.body[0].notes, "Candidate submission");
+  const candidateApplication = candidate.body.find((entry:{id:number}) => entry.id === a1);
+  assert.equal(candidateApplication.stage, "Interview");
+  assert.equal(candidateApplication.notes, "Candidate submission");
   assert(!JSON.stringify(candidate.body).includes("CONFIDENTIAL"));
-  assert.equal((await api("/applications",ids.e1)).body[0].notes, "CONFIDENTIAL hiring discussion");
+  assert.equal((await api("/applications",ids.e1)).body.find((entry:{id:number}) => entry.id === a1).notes, "CONFIDENTIAL hiring discussion");
 });
 test("agency admin actions and data remain forbidden to candidate/employer accounts", async () => {
   for (const who of [ids.c1, ids.e1]) for (const path of ["/summary","/activity"]) assert.equal((await api(path,who)).status, 403);
@@ -340,6 +341,7 @@ test("recruiters manage only owned work, with no access to another hiring team's
   createdJobs.push(ownJob.body.id);
   assert.equal(ownTalent.body.approvalStatus,"pending");
   assert.equal(ownJob.body.approvalStatus,"pending");
+  assert((await api("/talents",ids.scopedRecruiter)).body.some((entry:{id:number}) => entry.id === ownTalent.body.id));
   assert.equal((await decideApproval("talents",ownTalent.body.id)).status,200);
   assert.equal((await decideApproval("jobs",ownJob.body.id)).status,200);
   assert.equal((await api(`/talents/${t1}`,ids.scopedRecruiter,"PATCH",talent)).status,404);
@@ -350,6 +352,7 @@ test("recruiters manage only owned work, with no access to another hiring team's
   assert.equal(outgoing.status,201);
   createdApplications.push(outgoing.body.id);
   assert.equal(outgoing.body.approvalStatus,"pending");
+  assert((await api("/applications",ids.scopedRecruiter)).body.some((entry:{id:number}) => entry.id === outgoing.body.id));
   assert.equal((await api("/applications",ids.e1)).body.some((a:{id:number})=>a.id===outgoing.body.id),false);
   assert.equal((await decideApproval("applications",outgoing.body.id)).status,200);
   assert.equal((await api(`/applications/${outgoing.body.id}`,ids.e1,"PATCH",{stage:"Interview",notes:"PRIVATE employer notes"})).status,200);

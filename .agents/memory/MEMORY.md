@@ -1,2 +1,4 @@
 - [Product scope](product-scope.md) — Jusoor combines an agency website, employer–talent discovery, and recruitment/application management.
 - [Recruitment privacy](recruitment-privacy.md) — legacy demo records cannot establish ownership; employer access must not be inferred from company names.
+- [Schema safety](schema-safety.md) — non-force pushes can remove migration-only tables; reconcile all existing tables before applying schema changes.
+- [Approval policy](approval-policy.md) — admins review job postings, candidate profiles, and every individual application.
