@@ -10,6 +10,7 @@ import { Table } from "drizzle-orm";
 import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { pool } from "@workspace/db";
 import { adminGrantsTable, ownerHandoffAuditTable, roleAuditTable } from "@workspace/db/schema";
+import { grantAdminUser } from "../src/lib/admin-provisioning";
 import { migrateAccounts } from "../src/lib/migrate-accounts";
 
 const baselineUrl = new URL("../../../lib/db/migrations/0000_recruitment_baseline.sql", import.meta.url);
@@ -302,6 +303,36 @@ test("fresh database schema initializes repeatedly with defaults, constraints an
     await client.query("DELETE FROM jusoor_jobs WHERE id=$1",[again.j.id]);
     assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_applications")).rows[0].n,0);
   });
+});
+
+test("only the first admin can use the no-owner bootstrap path", async () => {
+  const previousOwnerId = process.env.JUSOOR_OWNER_USER_ID;
+  delete process.env.JUSOOR_OWNER_USER_ID;
+  try {
+    await isolatedSchema(async (_schema, client) => {
+      await migrateAccounts(undefined, client);
+      await client.query("INSERT INTO jusoor_users(clerk_user_id,email,role) VALUES ('bootstrap-first','first@example.invalid','talent')");
+      const first = await grantAdminUser({
+        userId: "bootstrap-first",
+        email: "first@example.invalid",
+        operatorUserId: "bootstrap-first",
+      }, client);
+      assert.deepEqual(first,{granted:true,protectedOwner:false});
+      assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_admin_grants")).rows[0].n,1);
+      await assert.rejects(
+        grantAdminUser({
+          userId: "bootstrap-second",
+          email: "second@example.invalid",
+          operatorUserId: "bootstrap-second",
+        }, client),
+        /Self-bootstrap is allowed only when no owner or active admin exists/,
+      );
+      assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_admin_grants")).rows[0].n,1);
+    });
+  } finally {
+    if (previousOwnerId === undefined) delete process.env.JUSOOR_OWNER_USER_ID;
+    else process.env.JUSOOR_OWNER_USER_ID = previousOwnerId;
+  }
 });
 
 test("legacy records and existing ownership survive repeated migration runs", async () => {

@@ -53,18 +53,22 @@ async function completeSignUp(page: Page, user: { email: string; firstName: stri
   await expect(page.getByTestId('button-user-menu')).toBeVisible();
 }
 
-async function signUp(page: Page, user: { email: string; firstName: string }, path = '/sign-up') {
-  await setupClerkTestingToken({ page });
-  await page.goto(path);
-  await completeSignUp(page, user);
-}
-
 async function signUpFromTalent(page: Page, user: { email: string; firstName: string }) {
   await setupClerkTestingToken({ page });
   await page.goto('/talent');
   await page.getByTestId('link-gate-sign-up').click();
   await expect(page).toHaveURL(/\/sign-up\?role=candidate$/);
   await completeSignUp(page, user);
+  await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
+}
+
+async function signUpFromEmployer(page: Page, user: { email: string; firstName: string }) {
+  await setupClerkTestingToken({ page });
+  await page.goto('/');
+  await page.getByTestId('link-nav-employer').click();
+  await expect(page).toHaveURL(/\/sign-up\?role=employer$/);
+  await completeSignUp(page, user);
+  await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
 }
 
@@ -95,14 +99,6 @@ async function signIn(page: Page, user: { email: string }) {
     await codeField.pressSequentially('424242');
   }
   await expect(page.getByTestId('button-user-menu')).toBeVisible();
-}
-
-async function enroll(page: Page, role: 'candidate' | 'employer') {
-  await page.goto('/workspace');
-  await expect(page.getByTestId(`option-role-${role}`)).toBeVisible();
-  await page.getByTestId(`option-role-${role}`).click();
-  await page.getByTestId('button-confirm-role').click();
-  await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
 }
 
 async function createJob(page: Page, title: string, company: string) {
@@ -293,31 +289,31 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       expect(anonymous.status).toBe(401);
 
       // Two employers get separate accounts and create jobs they alone own.
-      await signUp(page, employer);
+      await signUpFromEmployer(page, employer);
       const employerAccount = await accountResponse(page);
       expect(employerAccount.status).toBe(200);
       const employerUserId = employerAccount.body.userId as string;
       expect(employerUserId).toBeTruthy();
       expect(employerUserId).not.toBe(candidateUserId);
+      expect(employerAccount.body.role).toBe('employer');
       createdUserIds.set(employer.email, employerUserId);
-      await enroll(page, 'employer');
-      expect((await accountResponse(page)).body.role).toBe('employer');
+      await expect(page.getByTestId('option-role-candidate')).toHaveCount(0);
       expect(await finishSwitchProbe(page)).toEqual([]);
 
       await createJob(page, jobTitle, `First test company ${runId}`);
       await signOut(page);
       expect((await accountResponse(page)).status).toBe(401);
 
-      await signUp(page, secondEmployer);
+      await signUpFromEmployer(page, secondEmployer);
       const secondEmployerAccount = await accountResponse(page);
       expect(secondEmployerAccount.status).toBe(200);
       const secondEmployerUserId = secondEmployerAccount.body.userId as string;
       expect(secondEmployerUserId).toBeTruthy();
       expect(secondEmployerUserId).not.toBe(candidateUserId);
       expect(secondEmployerUserId).not.toBe(employerUserId);
+      expect(secondEmployerAccount.body.role).toBe('employer');
       createdUserIds.set(secondEmployer.email, secondEmployerUserId);
-      await enroll(page, 'employer');
-      expect((await accountResponse(page)).body.role).toBe('employer');
+      await expect(page.getByTestId('option-role-candidate')).toHaveCount(0);
       await createJob(page, secondJobTitle, `Second test company ${runId}`);
       await signOut(page);
       expect((await accountResponse(page)).status).toBe(401);
@@ -336,14 +332,13 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       expect(await finishSwitchProbe(page)).toEqual([]);
       await signOut(page);
 
-      await signUp(page, secondCandidate);
+      await signUpFromTalent(page, secondCandidate);
       const secondCandidateAccount = await accountResponse(page);
       expect(secondCandidateAccount.status).toBe(200);
       const secondCandidateUserId = secondCandidateAccount.body.userId as string;
       expect(secondCandidateUserId).toBeTruthy();
       expect(secondCandidateUserId).not.toBe(candidateUserId);
       createdUserIds.set(secondCandidate.email, secondCandidateUserId);
-      await enroll(page, 'candidate');
       await createTalentProfile(page, secondCandidateProfileName);
       await page.goto('/jobs');
       await page.getByRole('link', { name: secondJobTitle }).click();

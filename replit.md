@@ -51,7 +51,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 - Candidate cover notes and internal hiring notes are stored separately. Internal notes never appear in candidate responses.
 - Example records remain hidden from lists and counts. Unowned records stay unowned; never infer ownership from a matching name or email. Previously authenticated Clerk-ID ownership is preserved.
 - Additional admins are trusted only when a matching `jusoor_admin_grants` row exists; normal signup and legacy `role='admin'` rows cannot grant platform access. Admin invitations are redeemed only after the invited user signs in with the exact verified primary email.
-- Multiple admins can invite talent and other admins. Only the configured owner can invite, grant, or revoke recruiter access and review full role-change history. Admins cannot change their own access or the protected configured owner.
+- Multiple admins can invite talent and other admins. If a protected owner is configured, only that owner can manage recruiter access or review full role-change history. If no owner is configured, any active admin can manage recruiter access and review history so initial setup cannot deadlock. Admins cannot change their own access or the protected configured owner.
 - The admin page retains member access controls and admin/recruiter/talent invitations. Disabling an account or changing its role takes effect on its next API request.
 - `jusoor_users` is the access-control authority. The ownership identity table is synchronized transactionally, so older foreign keys remain valid without overriding newer role or disabled-access decisions.
 - Identity changes remount the client query scope and clear cached data and form state.
@@ -86,7 +86,7 @@ The audit records the previous and new Clerk IDs, operator identifiers, reason, 
 ### First recruiter
 
 There is no automatic first-user privilege grant and no shared recruiter password.
-The configured platform owner can invite recruiters through the admin page and grant or revoke recruiter access for existing accounts. For recovery only, the following explicit operator command is also available:
+When a protected owner is configured, that owner can invite recruiters through the admin page and grant or revoke recruiter access for existing accounts. If no owner is configured, any active admin can do so to prevent initial setup from getting stuck. For recovery only, the following explicit operator command is also available:
 1. Have the intended recruiter sign up and verify their email in the target Clerk environment.
 2. A trusted operator runs `pnpm --filter @workspace/api-server run grant:recruiter <verified-email>` in that same environment.
 3. Refresh the account to load its new role. This command only grants an explicitly selected, already verified user; it does not create accounts.

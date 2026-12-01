@@ -32,6 +32,7 @@ export const GetAdminOverviewResponse = zod.object({
   "changedAt": zod.string()
 })),
   "canManageRecruiters": zod.boolean(),
+  "hasConfiguredOwner": zod.boolean(),
   "counts": zod.object({
   "talents": zod.int(),
   "jobs": zod.int(),
@@ -126,7 +127,7 @@ export const GetAdminRoleChangesResponse = zod.object({
 
 
 /**
- * Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+ * Downloads role-change history. The configured owner has access when set; otherwise active admins may export.
  */
 export const exportAdminRoleChangesQueryStaffUserIdMin = 1;
 

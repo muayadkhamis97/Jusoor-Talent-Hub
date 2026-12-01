@@ -541,3 +541,25 @@ test("candidates can withdraw owned applications and owners can delete their own
   assert.equal((await api(`/talents/${t1}`,ids.c1,"DELETE")).status, 204);
   assert.equal((await api(`/jobs/${j1}`,ids.e1,"DELETE")).status, 204);
 });
+test("trusted admins can manage recruiter access when no protected owner is configured", async () => {
+  const previousOwnerId = process.env.JUSOOR_OWNER_USER_ID;
+  delete process.env.JUSOOR_OWNER_USER_ID;
+  try {
+    const overview = await api("/admin/overview",ids.additionalAdmin);
+    assert.equal(overview.status,200);
+    assert.equal(overview.body.hasConfiguredOwner,false);
+    assert.equal(overview.body.canManageRecruiters,true);
+    assert.equal((await api("/admin/role-changes?page=1&pageSize=20",ids.additionalAdmin)).status,200);
+    assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.additionalAdmin,"PATCH",{
+      isActive:true,role:"recruiter",confirmRoleChange:true,
+    })).status,200);
+    assert.equal((await api("/summary",ids.accessTarget)).status,200);
+    assert.equal((await api(`/admin/accounts/${ids.accessTarget}`,ids.additionalAdmin,"PATCH",{
+      isActive:true,role:"talent",confirmRoleChange:true,
+    })).status,200);
+    assert.equal((await api("/summary",ids.accessTarget)).status,403);
+  } finally {
+    if (previousOwnerId === undefined) delete process.env.JUSOOR_OWNER_USER_ID;
+    else process.env.JUSOOR_OWNER_USER_ID = previousOwnerId;
+  }
+});

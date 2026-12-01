@@ -30,13 +30,14 @@ export async function grantAdminUser(input: {
   userId: string;
   email: string;
   operatorUserId: string;
-}) {
+}, connection?: Awaited<ReturnType<typeof pool.connect>>) {
   const email = input.email.trim().toLowerCase();
   const operatorUserId = input.operatorUserId.trim();
   if (!email || !operatorUserId) throw new Error("A verified email and operator user ID are required.");
   if (isConfiguredOwner(input.userId)) return { granted: false, protectedOwner: true };
 
-  const client = await pool.connect();
+  const ownClient = connection ? null : await pool.connect();
+  const client = connection ?? ownClient!;
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext('jusoor_admin_bootstrap'))");
@@ -98,6 +99,6 @@ export async function grantAdminUser(input: {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    ownClient?.release();
   }
 }

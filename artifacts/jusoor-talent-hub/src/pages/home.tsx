@@ -81,7 +81,10 @@ export default function Home() {
                 </span>
               ))}
             </div>
-            <Link href="/jobs" className="mt-8 inline-flex items-center gap-2 border-b border-current pb-0.5 hover:gap-3 transition-all">{t('See openings')} <ArrowUpRight className="h-4 w-4" /></Link>
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3">
+              {!signedIn && <Link href="/agency" data-testid="link-employer-sign-up" className="inline-flex items-center gap-2 border-b border-current pb-0.5 hover:gap-3 transition-all">{t('Create an employer account')} <ArrowUpRight className="h-4 w-4" /></Link>}
+              <Link href="/jobs" className="inline-flex items-center gap-2 border-b border-current pb-0.5 hover:gap-3 transition-all">{t('See openings')} <ArrowUpRight className="h-4 w-4" /></Link>
+            </div>
           </div>
         </div>
       </section>

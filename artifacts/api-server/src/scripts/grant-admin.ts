@@ -1,15 +1,18 @@
 import { clerkClient } from "@clerk/express";
 import { findVerifiedPrimaryEmailUser, grantAdminUser } from "../lib/admin-provisioning";
 
-function option(name: string): string | undefined {
-  const index = process.argv.indexOf(name);
-  return index < 0 ? undefined : process.argv[index + 1];
+function option(args: string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index < 0 ? undefined : args[index + 1];
 }
 
 async function main() {
-  const email = process.argv[2]?.trim().toLowerCase();
-  const confirmation = option("--confirm-email")?.trim().toLowerCase();
-  const operatorEmail = option("--operator-email")?.trim().toLowerCase();
+  const args = process.argv.slice(2);
+  if (args[0] === "--") args.shift();
+  const email = args[0]?.trim().toLowerCase();
+  const confirmation = option(args, "--confirm-email")?.trim().toLowerCase();
+  const operatorEmail = option(args, "--operator-email")?.trim().toLowerCase();
+  const dryRun = args.includes("--dry-run");
   if (!email || confirmation !== email || !operatorEmail) {
     throw new Error(
       'Usage: pnpm --filter @workspace/api-server run grant:admin -- <verified-email> --confirm-email <same-email> --operator-email <verified-operator-email>',
@@ -22,6 +25,10 @@ async function main() {
   ]);
   const target = findVerifiedPrimaryEmailUser(targetUsers.data, email);
   const operator = findVerifiedPrimaryEmailUser(operatorUsers.data, operatorEmail);
+  if (dryRun) {
+    console.log("Both primary emails are verified in this Clerk environment; no admin grant was made.");
+    return;
+  }
   const result = await grantAdminUser({ userId: target.id, email, operatorUserId: operator.id });
   if (result.protectedOwner) {
     console.log("This user is already the configured protected owner; no separate admin grant was created.");

@@ -112,6 +112,7 @@ export interface AdminOverview {
   invites: AdminInvite[];
   roleChanges: AdminRoleChange[];
   canManageRecruiters: boolean;
+  hasConfiguredOwner: boolean;
   counts: AdminOverviewCounts;
 }
 

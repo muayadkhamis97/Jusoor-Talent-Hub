@@ -180,7 +180,9 @@ export default function AdminPage() {
       </PageHead>
 
       <div className="rounded-2xl border border-clay/20 bg-clay/5 px-5 py-4 text-sm text-muted-foreground">
-        {t('Admins can add other admins and talent. The configured owner controls recruiter access. Role changes require confirmation and are recorded for owner review.')}
+        {t(overview.data?.hasConfiguredOwner
+          ? 'Admins can add other admins and talent. The configured owner controls recruiter access. Role changes require confirmation and are recorded for owner review.'
+          : 'Admins can add other admins and talent. With no configured owner, active admins can manage recruiter access; all changes are audited.')}
       </div>
 
       {overview.isLoading && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((n) => <div key={n} className="h-24 animate-pulse rounded-2xl border bg-card" />)}</div>}
@@ -294,7 +296,7 @@ export default function AdminPage() {
           <div className="border-b p-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Owner audit trail')}</p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t(overview.data.hasConfiguredOwner ? 'Owner audit trail' : 'Admin audit trail')}</p>
                 <h2 className="mt-2 font-display text-2xl">{t('Role change history')}</h2>
               </div>
               {roleChanges.isSuccess && <button
@@ -348,7 +350,7 @@ export default function AdminPage() {
                     <span className="text-muted-foreground"> · {t(roleLabel[change.fromRole])} → {t(roleLabel[change.toRole])}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {t('By')} {actor?.email || t('configured owner')} · {new Date(change.changedAt).toLocaleString(language === 'ar' ? 'ar' : 'en')}
+                    {t('By')} {actor?.email || t('trusted operator')} · {new Date(change.changedAt).toLocaleString(language === 'ar' ? 'ar' : 'en')}
                   </p>
                 </div>;
               })}
@@ -385,7 +387,7 @@ export default function AdminPage() {
         description={confirmation?.kind === 'invite'
           ? <p>{t('The invitation link for')} <strong>{confirmation.email}</strong> {t('will stop working. You can send a new one later.')}</p>
           : confirmation?.kind === 'role'
-            ? <p><strong>{confirmation.email}</strong> {t('will change from')} <strong>{t(roleLabel[confirmation.from])}</strong> {t('to')} <strong>{t(roleLabel[confirmation.to])}</strong>. {t('This change will be recorded in the owner audit trail.')}</p>
+            ? <p><strong>{confirmation.email}</strong> {t('will change from')} <strong>{t(roleLabel[confirmation.from])}</strong> {t('to')} <strong>{t(roleLabel[confirmation.to])}</strong>. {t('This change will be recorded in role audit history.')}</p>
             : <p><strong>{confirmation?.kind === 'account' ? confirmation.email : ''}</strong> {t('will lose access. Their records will stay in Jusoor.')}</p>}
         confirmLabel={t(confirmation?.kind === 'invite' ? 'Cancel invitation' : confirmation?.kind === 'role' ? 'Confirm role change' : 'Disable access')}
         onConfirm={confirmAction}

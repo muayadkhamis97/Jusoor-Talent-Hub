@@ -87,11 +87,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AdminRoleChangesPage" }
         "400": { description: Invalid role-change history filters }
-        "403": { description: Only the configured owner can view role-change history }
+        "403": { description: Owner-only while a protected owner is configured }
   /admin/role-changes/export:
     get:
       operationId: exportAdminRoleChanges
-      description: Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+      description: Downloads role-change history. The configured owner has access when set; otherwise active admins may export.
       parameters:
         - name: staffUserId
           in: query
@@ -107,7 +107,7 @@ paths:
             text/csv:
               schema: { type: string }
         "400": { description: Invalid role-change history filters }
-        "403": { description: Only the configured owner can export role-change history }
+        "403": { description: Owner-only while a protected owner is configured }
   /admin/invites:
     post:
       operationId: createAdminInvite
@@ -589,12 +589,13 @@ components:
         confirmRoleChange: { type: boolean }
     AdminOverview:
       type: object
-      required: [accounts, invites, roleChanges, counts, canManageRecruiters]
+      required: [accounts, invites, roleChanges, counts, canManageRecruiters, hasConfiguredOwner]
       properties:
         accounts: { type: array, items: { $ref: "#/components/schemas/AdminAccount" } }
         invites: { type: array, items: { $ref: "#/components/schemas/AdminInvite" } }
         roleChanges: { type: array, items: { $ref: "#/components/schemas/AdminRoleChange" } }
         canManageRecruiters: { type: boolean }
+        hasConfiguredOwner: { type: boolean }
         counts:
           type: object
           required: [talents, jobs, applications]

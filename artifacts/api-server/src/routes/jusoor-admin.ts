@@ -8,7 +8,7 @@ import {
   GetAdminRoleChangesQueryParams, GetAdminRoleChangesResponse,
   ExportAdminRoleChangesQueryParams,
 } from "@workspace/api-zod";
-import { actorOf, isConfiguredOwner, requireRoles } from "../lib/jusoor-access";
+import { actorOf, canManageRecruiters, hasConfiguredOwner, isConfiguredOwner, requireRoles } from "../lib/jusoor-access";
 
 const router = Router();
 router.use(requireRoles("admin"));
@@ -121,13 +121,14 @@ router.get("/overview", async (_req, res) => {
     })),
     invites: invites.rows,
     roleChanges: roleChanges.rows,
-    canManageRecruiters: isConfiguredOwner(actor.userId),
+    canManageRecruiters: canManageRecruiters(actor.userId),
+    hasConfiguredOwner: hasConfiguredOwner(),
     counts: { talents: talents.rows[0].count, jobs: jobs.rows[0].count, applications: applications.rows[0].count },
   }));
 });
 router.get("/role-changes", async (req, res) => {
   const actor = actorOf(res);
-  if (!actor || !isConfiguredOwner(actor.userId)) {
+  if (!actor || !canManageRecruiters(actor.userId)) {
     res.status(403).json({ error: "Only the configured owner can view role-change history." }); return;
   }
   const parsed = GetAdminRoleChangesQueryParams.safeParse(req.query);
@@ -157,7 +158,7 @@ router.get("/role-changes", async (req, res) => {
 });
 router.get("/role-changes/export", async (req, res): Promise<void> => {
   const actor = actorOf(res);
-  if (!actor || !isConfiguredOwner(actor.userId)) {
+  if (!actor || !canManageRecruiters(actor.userId)) {
     res.status(403).json({ error: "Only the configured owner can export role-change history." }); return;
   }
   const parsed = ExportAdminRoleChangesQueryParams.safeParse(req.query);
@@ -195,7 +196,7 @@ router.post("/invites", async (req, res) => {
   const parsed = CreateAdminInviteBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: "Enter a valid email and choose an allowed account role." }); return; }
   const actor = actorOf(res)!;
-  if (parsed.data.role === "recruiter" && !isConfiguredOwner(actor.userId)) {
+  if (parsed.data.role === "recruiter" && !canManageRecruiters(actor.userId)) {
     res.status(403).json({ error: "Only the configured owner can invite recruiters." }); return;
   }
   const email = parsed.data.email.trim().toLowerCase();
@@ -252,7 +253,7 @@ router.patch("/accounts/:userId", async (req, res) => {
       await client.query("ROLLBACK");
       res.status(404).json({ error: "Account not found or cannot be changed." }); return;
     }
-    if ((existing.rows[0].role === "recruiter" || parsed.data.role === "recruiter") && !isConfiguredOwner(userId)) {
+    if ((existing.rows[0].role === "recruiter" || parsed.data.role === "recruiter") && !canManageRecruiters(userId)) {
       await client.query("ROLLBACK");
       res.status(403).json({ error: "Only the configured owner can grant or revoke recruiter access." }); return;
     }

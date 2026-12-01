@@ -408,7 +408,7 @@ export const getExportAdminRoleChangesUrl = (params?: ExportAdminRoleChangesPara
 }
 
 /**
- * Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export.
+ * Downloads role-change history. The configured owner has access when set; otherwise active admins may export.
  */
 export const exportAdminRoleChanges = async (params?: ExportAdminRoleChangesParams, options?: Parameters<typeof customFetch>[1]): Promise<string> => {
 
@@ -454,7 +454,7 @@ export type ExportAdminRoleChangesQueryResult = NonNullable<Awaited<ReturnType<t
 export type ExportAdminRoleChangesQueryError = ErrorType<void>
 
 
-/** Downloads the complete role-change history, optionally filtered by staff member. Only the configured owner can export. */
+/** Downloads role-change history. The configured owner has access when set; otherwise active admins may export. */
 export function useExportAdminRoleChanges<TData = Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError = ErrorType<void>>(
  params?: ExportAdminRoleChangesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof exportAdminRoleChanges>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 

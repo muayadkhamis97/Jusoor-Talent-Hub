@@ -6,22 +6,30 @@ import { LanguageSwitch, useLanguage } from '@/lib/language';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 const CANDIDATE_SIGNUP_INTENT = 'jusoor:candidate-signup-intent';
+const EMPLOYER_SIGNUP_INTENT = 'jusoor:employer-signup-intent';
 
-function useCandidateSignupIntent() {
-  const requested = new URLSearchParams(window.location.search).get('role') === 'candidate';
-  const [candidateIntent] = useState(
-    () => requested || window.sessionStorage.getItem(CANDIDATE_SIGNUP_INTENT) === 'candidate',
-  );
+type SignupIntent = 'candidate' | 'employer' | null;
 
+function useSignupIntent(): SignupIntent {
+  const requestedRole = new URLSearchParams(window.location.search).get('role');
+  const [signupIntent] = useState<SignupIntent>(() => {
+    if (requestedRole === 'candidate' || requestedRole === 'employer') return requestedRole;
+    if (window.sessionStorage.getItem(CANDIDATE_SIGNUP_INTENT) === 'candidate') return 'candidate';
+    if (window.sessionStorage.getItem(EMPLOYER_SIGNUP_INTENT) === 'employer') return 'employer';
+    return null;
+  });
   useEffect(() => {
-    if (candidateIntent) window.sessionStorage.setItem(CANDIDATE_SIGNUP_INTENT, 'candidate');
-  }, [candidateIntent]);
-
-  return candidateIntent;
+    window.sessionStorage.removeItem(CANDIDATE_SIGNUP_INTENT);
+    window.sessionStorage.removeItem(EMPLOYER_SIGNUP_INTENT);
+    if (signupIntent === 'candidate') window.sessionStorage.setItem(CANDIDATE_SIGNUP_INTENT, 'candidate');
+    if (signupIntent === 'employer') window.sessionStorage.setItem(EMPLOYER_SIGNUP_INTENT, 'employer');
+  }, [signupIntent]);
+  return signupIntent;
 }
 
-export function clearCandidateSignupIntent() {
+export function clearSignupIntent() {
   window.sessionStorage.removeItem(CANDIDATE_SIGNUP_INTENT);
+  window.sessionStorage.removeItem(EMPLOYER_SIGNUP_INTENT);
 }
 
 function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kicker: string; line: React.ReactNode }) {
@@ -51,14 +59,14 @@ function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kick
 
 export function SignInPage() {
   const { language } = useLanguage();
-  const candidateIntent = useCandidateSignupIntent();
+  const signupIntent = useSignupIntent();
   return (
     <AuthFrame kicker="Welcome back" line={language === 'ar' ? <>تابع من حيث <em className="text-saffron">توقفت.</em></> : <>Pick up where <em className="text-saffron">you left off.</em></>}>
       <SignIn
         routing="path"
         path={`${basePath}/sign-in`}
-        signUpUrl={candidateIntent ? `${basePath}/sign-up?role=candidate` : `${basePath}/sign-up`}
-        forceRedirectUrl={candidateIntent ? `${basePath}/candidate-enrollment` : undefined}
+        signUpUrl={signupIntent ? `${basePath}/sign-up?role=${signupIntent}` : `${basePath}/sign-up`}
+        forceRedirectUrl={signupIntent ? `${basePath}/${signupIntent}-enrollment` : undefined}
       />
     </AuthFrame>
   );
@@ -66,14 +74,14 @@ export function SignInPage() {
 
 export function SignUpPage() {
   const { language } = useLanguage();
-  const candidateIntent = useCandidateSignupIntent();
+  const signupIntent = useSignupIntent();
   return (
     <AuthFrame kicker="Join Jusoor" line={language === 'ar' ? <>نسدّ <br /><em className="text-saffron">فجوة الفرص</em></> : <>Bridging the <br /><em className="text-saffron">Opportunity Gap</em></>}>
       <SignUp
         routing="path"
         path={`${basePath}/sign-up`}
-        signInUrl={candidateIntent ? `${basePath}/sign-in?role=candidate` : `${basePath}/sign-in`}
-        forceRedirectUrl={candidateIntent ? `${basePath}/candidate-enrollment` : undefined}
+        signInUrl={signupIntent ? `${basePath}/sign-in?role=${signupIntent}` : `${basePath}/sign-in`}
+        forceRedirectUrl={signupIntent ? `${basePath}/${signupIntent}-enrollment` : undefined}
       />
     </AuthFrame>
   );

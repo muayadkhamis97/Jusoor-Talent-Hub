@@ -21,7 +21,7 @@ import AdminPage from '@/pages/admin';
 import CareerProgramPage from '@/pages/career-program';
 import AboutPage from '@/pages/about';
 import { useAccount } from '@/lib/account';
-import { clearCandidateSignupIntent, SignInPage, SignUpPage } from '@/pages/auth';
+import { clearSignupIntent, SignInPage, SignUpPage } from '@/pages/auth';
 import { LanguageProvider, useLanguage } from '@/lib/language';
 
 const clerkPubKey = publishableKeyFromHost(
@@ -140,8 +140,8 @@ function HomeRedirect() {
 function AgencyRoute() {
   return (
     <>
-      <Show when="signed-in"><Home /></Show>
-      <Show when="signed-out"><Redirect to="/" /></Show>
+      <Show when="signed-in"><Redirect to="/workspace" /></Show>
+      <Show when="signed-out"><Redirect to="/sign-up?role=employer" /></Show>
     </>
   );
 }
@@ -156,8 +156,13 @@ function WorkspaceRoute() {
 }
 
 function CandidateEnrollmentRoute() {
-  useEffect(() => clearCandidateSignupIntent(), []);
+  useEffect(() => clearSignupIntent(), []);
   return <Members defaultRole="candidate"><Redirect to="/workspace" /></Members>;
+}
+
+function EmployerEnrollmentRoute() {
+  useEffect(() => clearSignupIntent(), []);
+  return <Members defaultRole="employer"><Redirect to="/workspace" /></Members>;
 }
 
 const TalentRoute = () => <Members what="talent profiles" defaultRole="candidate"><TalentPage /></Members>;
@@ -182,6 +187,7 @@ function Router() {
               <Route path="/agency" component={AgencyRoute} />
               <Route path="/workspace" component={WorkspaceRoute} />
               <Route path="/candidate-enrollment" component={CandidateEnrollmentRoute} />
+              <Route path="/employer-enrollment" component={EmployerEnrollmentRoute} />
               <Route path="/admin" component={AdminRoute} />
               <Route path="/about" component={AboutPage} />
               <Route path="/career-development-program" component={CareerProgramPage} />

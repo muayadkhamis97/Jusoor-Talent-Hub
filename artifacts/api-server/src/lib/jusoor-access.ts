@@ -15,6 +15,14 @@ export function isConfiguredOwner(userId: string): boolean {
   return !!ownerId && ownerId === userId;
 }
 
+export function hasConfiguredOwner(): boolean {
+  return !!process.env.JUSOOR_OWNER_USER_ID?.trim();
+}
+
+export function canManageRecruiters(userId: string): boolean {
+  return isConfiguredOwner(userId) || !hasConfiguredOwner();
+}
+
 function effectiveRole(userId: string, role: string | undefined, hasAdminGrant: boolean): Role | null {
   if (isConfiguredOwner(userId)) return "admin";
   if (role === "admin") return hasAdminGrant ? "admin" : null;
