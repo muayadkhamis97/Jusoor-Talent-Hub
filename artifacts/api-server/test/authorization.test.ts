@@ -325,6 +325,35 @@ test("applications require an owned profile, an open job and no duplicate", asyn
   assert.equal((await api("/jobs",ids.c1,"POST",job)).status, 403);
   assert.equal((await api(`/applications/${a1}`,ids.c1,"PATCH",{stage:"Hired",notes:""})).status, 403);
 });
+test("application submissions cannot set hiring state or internal notes", async () => {
+  const coverNote = "Please consider my application.";
+  const submitted = await api("/applications",ids.c1,"POST",{
+    talentId:t1,
+    jobId:j2,
+    notes:coverNote,
+    stage:"Hired",
+    approvalStatus:"approved",
+    internalNotes:"FORGED internal hiring notes",
+  });
+  assert.equal(submitted.status,201);
+  createdApplications.push(submitted.body.id);
+  assert.equal(submitted.body.stage,"Applied");
+  assert.equal(submitted.body.approvalStatus,"pending");
+  assert.equal(submitted.body.notes,coverNote);
+  assert.equal(submitted.body.coverNote,coverNote);
+
+  const saved = (await pool.query(
+    `SELECT stage,"approval_status" AS "approvalStatus",cover_note AS "coverNote",notes AS "internalNotes"
+     FROM jusoor_applications WHERE id=$1`,
+    [submitted.body.id],
+  )).rows[0];
+  assert.deepEqual(saved,{
+    stage:"Applied",
+    approvalStatus:"pending",
+    coverNote,
+    internalNotes:"",
+  });
+});
 test("internal hiring notes never reach candidates; stage updates still do", async () => {
   const changed = await api(`/applications/${a1}`,ids.e1,"PATCH",{stage:"Interview",notes:"CONFIDENTIAL hiring discussion"});
   assert.equal(changed.status, 200);
