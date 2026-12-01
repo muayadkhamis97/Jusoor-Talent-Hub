@@ -250,7 +250,7 @@ export default function AdminPage() {
         <section className="rounded-2xl border bg-card">
           <div className="border-b p-6"><p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('People and access')}</p><h2 className="mt-2 font-display text-2xl">{t('Platform accounts')}</h2></div>
           {overview.data.accounts.length === 0 ? <p className="p-6 text-sm text-muted-foreground">{t('No accounts yet.')}</p> : <div className="divide-y">
-            {overview.data.accounts.map((account) => <div key={account.userId} className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            {overview.data.accounts.map((account) => <div key={account.userId} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{account.email || t('Email unavailable')}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -259,7 +259,7 @@ export default function AdminPage() {
                   {' · '}{t('Joined')} {new Date(account.createdAt).toLocaleDateString(language === 'ar' ? 'ar' : 'en')}
                 </p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <span className={`rounded-full px-2.5 py-1 text-xs ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-destructive/10 text-destructive'}`}>
                   {t(account.isActive ? 'Active' : 'Access disabled')}
                 </span>
@@ -270,7 +270,7 @@ export default function AdminPage() {
                   <select data-testid={`select-account-role-${account.userId}`} aria-label={`${t('Account type for')} ${account.email}`}
                     value={roleDrafts[account.userId] ?? (account.role === 'admin' && !account.hasAdminAccess ? '' : account.role as MemberRole)}
                     onChange={(event) => setRoleDrafts((drafts) => ({ ...drafts, [account.userId]: event.target.value as MemberRole }))}
-                    className="rounded-full border bg-background px-3 py-1.5 text-xs">
+                    className="min-h-10 max-w-full rounded-full border bg-background px-3 py-1.5 text-xs">
                     {account.role === 'admin' && <option value="" disabled>{t(account.hasAdminAccess ? 'Choose access' : 'Admin grant required')}</option>}
                     <option value="admin">{t('Platform admin')}</option>
                     {overview.data.canManageRecruiters && <option value="recruiter">{t('Recruiter')}</option>}
@@ -280,12 +280,12 @@ export default function AdminPage() {
                     roleDrafts[account.userId] !== (account.role === 'admin' && !account.hasAdminAccess ? '' : account.role) &&
                     <button type="button" disabled={updateAccount.isPending}
                       onClick={() => void saveRole(account.userId, account.email, account.isActive)}
-                      className="rounded-full bg-ink px-3 py-1.5 text-xs text-sand disabled:opacity-50">{t('Save role')}</button>}
+                      className="min-h-10 whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-xs text-sand disabled:opacity-50">{t('Save role')}</button>}
                   {account.isActive ?
                     <button type="button" disabled={updateAccount.isPending} onClick={() => setConfirmation({ kind: 'account', userId: account.userId, email: account.email })}
-                      className="rounded-full border border-destructive/30 px-3 py-1.5 text-xs text-destructive hover:bg-destructive/5 disabled:opacity-50">{t('Disable access')}</button> :
+                      className="min-h-10 whitespace-nowrap rounded-full border border-destructive/30 px-3 py-1.5 text-xs text-destructive hover:bg-destructive/5 disabled:opacity-50">{t('Disable access')}</button> :
                     <button type="button" disabled={updateAccount.isPending} onClick={() => void restoreAccount(account.userId, account.email)}
-                      className="rounded-full border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50">{t('Restore access')}</button>}
+                      className="min-h-10 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs hover:bg-muted disabled:opacity-50">{t('Restore access')}</button>}
                 </>}
               </div>
             </div>)}

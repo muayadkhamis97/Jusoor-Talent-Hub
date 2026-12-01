@@ -1,5 +1,5 @@
 import { setupClerkTestingToken } from '@clerk/testing/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { pool } from '@workspace/db';
 
@@ -177,6 +177,17 @@ async function accountResponse(page: Page) {
     const response = await fetch('/api/account', { cache: 'no-store' });
     return { status: response.status, body: await response.json() };
   });
+}
+
+async function expectControlWithinViewport(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const bounds = await locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, viewportWidth: window.innerWidth };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(0);
+  expect(bounds.right).toBeLessThanOrEqual(bounds.viewportWidth);
+  expect(bounds.bottom).toBeGreaterThan(bounds.top);
 }
 
 async function beginSwitchProbe(
@@ -657,6 +668,7 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       const signedInAdminAccount = await accountResponse(page);
       expect(signedInAdminAccount.status).toBe(200);
       expect(signedInAdminAccount.body.role).toBe('admin');
+      await page.setViewportSize({ width: 360, height: 800 });
       await page.goto('/admin');
       await expect(page.getByTestId('input-admin-invite-email')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Platform accounts' })).toBeVisible();
@@ -766,6 +778,9 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       // Invite another admin and confirm the pending invitation appears in the signed-in page.
       await page.getByTestId('input-admin-invite-email').fill(adminInviteEmail);
       await page.getByTestId('select-admin-invite-role').selectOption('admin');
+      await expectControlWithinViewport(page.getByTestId('input-admin-invite-email'));
+      await expectControlWithinViewport(page.getByTestId('select-admin-invite-role'));
+      await expectControlWithinViewport(page.getByTestId('button-send-admin-invitation'));
       await page.getByTestId('button-send-admin-invitation').click();
       await expect(page.getByText('Invitation sent', { exact: true })).toBeVisible();
       await expect(page.getByText(adminInviteEmail, { exact: true })).toBeVisible();
@@ -774,7 +789,9 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       const accountRole = page.getByTestId(`select-account-role-${employerUserId}`);
       const employerRow = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Platform accounts' }) })
         .locator('div.divide-y > div').filter({ hasText: accessEmployer.email });
+      await expectControlWithinViewport(accountRole);
       await accountRole.selectOption('admin');
+      await expectControlWithinViewport(employerRow.getByRole('button', { name: 'Save role' }));
       await employerRow.getByRole('button', { name: 'Save role' }).click();
       await expect(page.getByText('Confirm this account role change?', { exact: true })).toBeVisible();
       await page.getByTestId('button-confirm-delete').click();
@@ -787,11 +804,18 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await expect(page.getByText('Account type updated', { exact: true })).toBeVisible();
       await expect(accountRole).toHaveValue('employer');
 
-      await employerRow.getByRole('button', { name: 'Disable access' }).click();
+      const disableAccess = employerRow.getByRole('button', { name: 'Disable access' });
+      await expectControlWithinViewport(disableAccess);
+      await disableAccess.click();
       await page.getByTestId('button-confirm-delete').click();
       await expect(page.getByText('Account access disabled', { exact: true })).toBeVisible();
       await expect(employerRow.getByText('Access disabled', { exact: true })).toBeVisible();
-      await expect(employerRow.getByRole('button', { name: 'Restore access' })).toBeVisible();
+      const restoreAccess = employerRow.getByRole('button', { name: 'Restore access' });
+      await expectControlWithinViewport(restoreAccess);
+      await restoreAccess.click();
+      await expect(page.getByText('Account restored', { exact: true })).toBeVisible();
+      await expect(employerRow.getByText('Active', { exact: true })).toBeVisible();
+      await expectControlWithinViewport(employerRow.getByRole('button', { name: 'Disable access' }));
 
       // Revoke the test invite through the page so no usable invitation remains.
       await page.getByRole('button', { name: `Cancel invitation to ${adminInviteEmail}` }).click();
