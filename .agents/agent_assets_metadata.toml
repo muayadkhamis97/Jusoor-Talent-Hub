@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "QAGOzDxSGBil4ieJ07rUN"
+uri = "file://.local/outputs/Jusoor-System-for-Team.pptx"
+type = "slides"
+title = "Jusoor System for Team.pptx"
