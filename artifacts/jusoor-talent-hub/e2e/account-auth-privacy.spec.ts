@@ -20,6 +20,14 @@ const secondEmployer = {
   email: `second_employer+clerk_test_${runId}@example.com`,
   firstName: `SecondEmployer${runId}`,
 };
+const accessAdmin = {
+  email: `access_admin+clerk_test_${runId}@example.com`,
+  firstName: `AccessAdmin${runId}`,
+};
+const accessEmployer = {
+  email: `access_employer+clerk_test_${runId}@example.com`,
+  firstName: `AccessEmployer${runId}`,
+};
 const password = `JusoorE2E-${runId}-SafePass!`;
 const candidateProfileName = `Candidate profile ${runId}`;
 const secondCandidateProfileName = `Second candidate profile ${runId}`;
@@ -29,7 +37,11 @@ const hiringNote = `INTERNAL-HIRING-NOTE-${runId}`;
 const unsavedHiringDraft = `EMPLOYER-UNSAVED-DRAFT-${runId}`;
 const secondHiringNote = `SECOND-EMPLOYER-INTERNAL-NOTE-${runId}`;
 const secondUnsavedHiringDraft = `SECOND-EMPLOYER-UNSAVED-DRAFT-${runId}`;
-const createdEmails = [candidate.email, secondCandidate.email, employer.email, secondEmployer.email];
+const adminInviteEmail = `invited_admin+clerk_test_${runId}@example.com`;
+const createdEmails = [
+  candidate.email, secondCandidate.email, employer.email, secondEmployer.email,
+  accessAdmin.email, accessEmployer.email, adminInviteEmail,
+];
 const createdUserIds = new Map<string, string>();
 
 async function fillIfVisible(page: Page, selector: string, value: string) {
@@ -237,12 +249,32 @@ async function deleteCreatedClerkUsers() {
 }
 
 async function deleteCreatedDatabaseRows() {
-  const userIds = [...createdUserIds];
-  if (!userIds.length) return;
-
+  const userIds = [...createdUserIds.values()];
   const client = await pool.connect();
   try {
+    const pendingInvites = await client.query(
+      `SELECT clerk_invitation_id FROM jusoor_invitations
+       WHERE email=ANY($1::text[]) AND status='pending'`,
+      [createdEmails],
+    );
+    const secretKey = process.env.CLERK_SECRET_KEY;
+    for (const invitation of pendingInvites.rows) {
+      if (!secretKey) throw new Error('CLERK_SECRET_KEY is required to remove temporary development invitations.');
+      const revoked = await fetch(
+        `https://api.clerk.com/v1/invitations/${encodeURIComponent(invitation.clerk_invitation_id)}/revoke`,
+        { method: 'POST', headers: { Authorization: `Bearer ${secretKey}` } },
+      );
+      if (!revoked.ok && revoked.status !== 404) {
+        throw new Error(`Clerk test-invitation cleanup failed with HTTP ${revoked.status}.`);
+      }
+    }
     await client.query('BEGIN');
+    await client.query('DELETE FROM jusoor_invitations WHERE email=ANY($1::text[])', [createdEmails]);
+    if (!userIds.length) {
+      await client.query('COMMIT');
+      return;
+    }
+    await client.query('DELETE FROM jusoor_admin_grants WHERE user_id=ANY($1::text[])', [userIds]);
     await client.query(
       `DELETE FROM jusoor_applications
        WHERE talent_id IN (SELECT id FROM jusoor_talents WHERE owner_id=ANY($1::text[]))
@@ -513,12 +545,159 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       try {
         await deleteCreatedDatabaseRows();
       } finally {
-        try {
-          await deleteCreatedClerkUsers();
-        } finally {
-          await pool.end();
-        }
+        await deleteCreatedClerkUsers();
       }
     }
+  });
+
+  test('lets trusted admins manage access while restricting candidate and employer accounts', async ({ page }) => {
+    try {
+      await signUpFromTalent(page, accessAdmin);
+      const adminAccount = await accountResponse(page);
+      expect(adminAccount.status).toBe(200);
+      expect(adminAccount.body.role).toBe('candidate');
+      const adminUserId = adminAccount.body.userId as string;
+      createdUserIds.set(accessAdmin.email, adminUserId);
+
+      await page.goto('/admin');
+      await expect(page).toHaveURL(/\/workspace$/);
+      await expect(page.getByTestId('input-admin-invite-email')).toHaveCount(0);
+      const candidateAdminResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/admin/overview', { cache: 'no-store' });
+        return { status: response.status, body: await response.text() };
+      });
+      expect(candidateAdminResponse.status).toBe(403);
+
+      await signOut(page);
+      await signUpFromEmployer(page, accessEmployer);
+      const employerAccount = await accountResponse(page);
+      expect(employerAccount.status).toBe(200);
+      expect(employerAccount.body.role).toBe('employer');
+      const employerUserId = employerAccount.body.userId as string;
+      createdUserIds.set(accessEmployer.email, employerUserId);
+
+      await page.goto('/admin');
+      await expect(page).toHaveURL(/\/workspace$/);
+      await expect(page.getByTestId('input-admin-invite-email')).toHaveCount(0);
+      const employerAdminResponse = await page.evaluate(async () => {
+        const response = await fetch('/api/admin/overview', { cache: 'no-store' });
+        return { status: response.status, body: await response.text() };
+      });
+      expect(employerAdminResponse.status).toBe(403);
+
+      // Give the test actor an explicit, trusted admin grant before signing in again.
+      await pool.query("UPDATE jusoor_users SET role='admin',is_active=true WHERE clerk_user_id=$1", [adminUserId]);
+      await pool.query(
+        'INSERT INTO jusoor_admin_grants(user_id) VALUES ($1) ON CONFLICT DO NOTHING',
+        [adminUserId],
+      );
+      await signOut(page);
+      await signIn(page, accessAdmin);
+      await page.reload();
+      const signedInAdminAccount = await accountResponse(page);
+      expect(signedInAdminAccount.status).toBe(200);
+      expect(signedInAdminAccount.body.role).toBe('admin');
+      await page.goto('/admin');
+      await expect(page.getByTestId('input-admin-invite-email')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Platform accounts' })).toBeVisible();
+      const adminOverview = await page.evaluate(async () => {
+        const response = await fetch('/api/admin/overview', { cache: 'no-store' });
+        return { status: response.status, body: await response.json() };
+      });
+      expect(adminOverview.status).toBe(200);
+
+      let recruiterMode = {
+        hasConfiguredOwner: true,
+        canManageRecruiters: false,
+        recruiterTarget: true,
+      };
+      await page.route('**/api/admin/overview', async (route) => {
+        const body = JSON.parse(JSON.stringify(adminOverview.body));
+        body.hasConfiguredOwner = recruiterMode.hasConfiguredOwner;
+        body.canManageRecruiters = recruiterMode.canManageRecruiters;
+        if (recruiterMode.recruiterTarget) {
+          const target = body.accounts.find((account: { userId: string }) => account.userId === employerUserId);
+          if (target) target.role = 'recruiter';
+        }
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+      });
+      await page.route('**/api/admin/role-changes*', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ roleChanges: [], page: 1, pageSize: 20, total: 0, totalPages: 0 }),
+      }));
+
+      // A configured owner reserves recruiter access; the signed-in non-owner sees no control.
+      await page.reload();
+      await expect(page.getByText('The configured owner controls recruiter access.', { exact: false })).toBeVisible();
+      await expect(page.getByText('Recruiter access is owner-managed', { exact: true })).toBeVisible();
+      await expect(page.getByTestId(`select-account-role-${employerUserId}`)).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Role change history' })).toHaveCount(0);
+
+      // Without an owner, active admins can manage recruiters and see the admin audit trail.
+      recruiterMode = { hasConfiguredOwner: false, canManageRecruiters: true, recruiterTarget: true };
+      await page.reload();
+      const recruiterSelect = page.getByTestId(`select-account-role-${employerUserId}`);
+      await expect(page.getByText('With no configured owner', { exact: false })).toBeVisible();
+      await expect(recruiterSelect).toBeVisible();
+      await expect(recruiterSelect.locator('option[value="recruiter"]')).toHaveCount(1);
+      await expect(page.getByText('Admin audit trail', { exact: true })).toBeVisible();
+
+      // The configured owner's view also exposes recruiter controls and labels its audit trail.
+      recruiterMode = { hasConfiguredOwner: true, canManageRecruiters: true, recruiterTarget: true };
+      await page.reload();
+      await expect(page.getByTestId(`select-account-role-${employerUserId}`)).toBeVisible();
+      await expect(page.getByText('Owner audit trail', { exact: true })).toBeVisible();
+      await page.unroute('**/api/admin/overview');
+      await page.unroute('**/api/admin/role-changes*');
+      await page.reload();
+
+      // Invite another admin and confirm the pending invitation appears in the signed-in page.
+      await page.getByTestId('input-admin-invite-email').fill(adminInviteEmail);
+      await page.getByTestId('select-admin-invite-role').selectOption('admin');
+      await page.getByTestId('button-send-admin-invitation').click();
+      await expect(page.getByText('Invitation sent', { exact: true })).toBeVisible();
+      await expect(page.getByText(adminInviteEmail, { exact: true })).toBeVisible();
+
+      // Promote an employer, confirm the change, then demote and revoke its access.
+      const accountRole = page.getByTestId(`select-account-role-${employerUserId}`);
+      const employerRow = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Platform accounts' }) })
+        .locator('div.divide-y > div').filter({ hasText: accessEmployer.email });
+      await accountRole.selectOption('admin');
+      await employerRow.getByRole('button', { name: 'Save role' }).click();
+      await expect(page.getByText('Confirm this account role change?', { exact: true })).toBeVisible();
+      await page.getByTestId('button-confirm-delete').click();
+      await expect(page.getByText('Account type updated', { exact: true })).toBeVisible();
+      await expect(accountRole).toHaveValue('admin');
+
+      await accountRole.selectOption('employer');
+      await employerRow.getByRole('button', { name: 'Save role' }).click();
+      await page.getByTestId('button-confirm-delete').click();
+      await expect(page.getByText('Account type updated', { exact: true })).toBeVisible();
+      await expect(accountRole).toHaveValue('employer');
+
+      await employerRow.getByRole('button', { name: 'Disable access' }).click();
+      await page.getByTestId('button-confirm-delete').click();
+      await expect(page.getByText('Account access disabled', { exact: true })).toBeVisible();
+      await expect(employerRow.getByText('Access disabled', { exact: true })).toBeVisible();
+      await expect(employerRow.getByRole('button', { name: 'Restore access' })).toBeVisible();
+
+      // Revoke the test invite through the page so no usable invitation remains.
+      await page.getByRole('button', { name: `Cancel invitation to ${adminInviteEmail}` }).click();
+      await expect(page.getByText('Cancel this invitation?', { exact: true })).toBeVisible();
+      await page.getByTestId('button-confirm-delete').click();
+      await expect(page.getByText('Invitation cancelled', { exact: true })).toBeVisible();
+      await expect(page.getByText(adminInviteEmail, { exact: true })).toHaveCount(0);
+    } finally {
+      try {
+        await deleteCreatedDatabaseRows();
+      } finally {
+        await deleteCreatedClerkUsers();
+      }
+    }
+  });
+
+  test.afterAll(async () => {
+    await pool.end();
   });
 });

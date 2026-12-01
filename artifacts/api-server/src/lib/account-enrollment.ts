@@ -36,7 +36,7 @@ export async function resolveAccount(userId: string, email: string, requestedRol
       return {
         account: {
           ...result.rows[0],
-          hasAdminAccess: configuredOwner || (result.rows[0].role === "admin" && result.rows[0].hasAdminGrant),
+          hasAdminAccess: configuredOwner || (result.rows[0].role === "admin" && existing.rows[0].hasAdminGrant),
         },
         created: false,
       };
