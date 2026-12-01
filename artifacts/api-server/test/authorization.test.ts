@@ -58,7 +58,7 @@ async function apiText(path: string, who?: string) {
   });
   return { status: response.status, headers: response.headers, body: await response.text() };
 }
-async function decideApproval(kind: "talents" | "jobs" | "applications", id: number, approvalStatus: "approved" | "rejected" = "approved") {
+async function decideApproval(kind: "talents" | "jobs" | "applications" | "deactivations", id: number, approvalStatus: "approved" | "rejected" = "approved") {
   return api(`/admin/approvals/${kind}/${id}`, ids.recruiter, "PATCH", { approvalStatus });
 }
 before(async () => {
@@ -109,7 +109,8 @@ after(async () => {
   await pool.query("DELETE FROM jusoor_accounts WHERE user_id=ANY($1::text[])", [Object.values(ids)]);
   await pool.query("DELETE FROM jusoor_role_audit WHERE actor_user_id=ANY($1::text[]) OR target_user_id=ANY($1::text[])", [Object.values(ids)]);
   const messages = [
-    ...createdTalents.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_talents: record ${id} ${action}`)),
+     ...createdTalents.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_talents: record ${id} ${action}`)),
+     ...createdTalents.flatMap((id) => ["requested","approved","rejected"].map((action) => `jusoor_talents: record ${id} deactivation ${action}`)),
     ...createdJobs.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_jobs: record ${id} ${action}`)),
     ...createdApplications.flatMap((id) => ["created","updated","deleted","approved","rejected"].map((action) => `jusoor_applications: record ${id} ${action}`)),
   ];
@@ -562,4 +563,48 @@ test("trusted admins can manage recruiter access when no protected owner is conf
     if (previousOwnerId === undefined) delete process.env.JUSOOR_OWNER_USER_ID;
     else process.env.JUSOOR_OWNER_USER_ID = previousOwnerId;
   }
+});
+
+test("candidate deactivation waits for admin approval, then hides profiles from employers without deleting records", async () => {
+  const profile = await api("/talents", ids.c1, "POST", { ...talent, name: "Deactivation fixture" });
+  assert.equal(profile.status, 201);
+  createdTalents.push(profile.body.id);
+  assert.equal((await decideApproval("talents", profile.body.id)).status, 200);
+
+  const opening = await api("/jobs", ids.e1, "POST", { ...job, title: "Deactivation visibility fixture" });
+  assert.equal(opening.status, 201);
+  createdJobs.push(opening.body.id);
+  assert.equal((await decideApproval("jobs", opening.body.id)).status, 200);
+
+  const application = await api("/applications", ids.c1, "POST", {
+    talentId: profile.body.id, jobId: opening.body.id, notes: "Preserved application fixture",
+  });
+  assert.equal(application.status, 201);
+  createdApplications.push(application.body.id);
+  assert.equal((await decideApproval("applications", application.body.id)).status, 200);
+
+  assert.equal((await api(`/talents/${profile.body.id}/deactivation-request`, ids.c2, "POST")).status, 404);
+  const request = await api(`/talents/${profile.body.id}/deactivation-request`, ids.c1, "POST");
+  assert.equal(request.status, 201);
+  assert.equal(request.body.deactivationStatus, "pending");
+  assert.equal((await api(`/talents/${profile.body.id}/deactivation-request`, ids.c1, "POST")).status, 409);
+  assert((await api("/talents", ids.e1)).body.some((entry: { id: number }) => entry.id === profile.body.id));
+  assert((await api("/applications", ids.e1)).body.some((entry: { id: number }) => entry.id === application.body.id));
+  const queue = await api("/admin/approvals", ids.recruiter);
+  assert(queue.body.deactivationRequests.some((entry: { id: number }) => entry.id === profile.body.id));
+
+  assert.equal((await decideApproval("deactivations", profile.body.id, "rejected")).status, 200);
+  assert.equal((await api("/talents", ids.c1)).body.find((entry: { id: number }) => entry.id === profile.body.id).deactivationStatus, "rejected");
+  assert((await api("/talents", ids.e1)).body.some((entry: { id: number }) => entry.id === profile.body.id));
+
+  assert.equal((await api(`/talents/${profile.body.id}/deactivation-request`, ids.c1, "POST")).status, 201);
+  assert.equal((await decideApproval("deactivations", profile.body.id, "approved")).status, 200);
+  assert.equal((await api("/talents", ids.c1)).body.find((entry: { id: number }) => entry.id === profile.body.id).deactivationStatus, "deactivated");
+  assert.equal((await api("/talents", ids.e1)).body.some((entry: { id: number }) => entry.id === profile.body.id), false);
+  assert.equal((await api("/applications", ids.e1)).body.some((entry: { id: number }) => entry.id === application.body.id), false);
+  assert((await api("/applications", ids.c1)).body.some((entry: { id: number }) => entry.id === application.body.id));
+  assert.equal((await api("/applications", ids.c1, "POST", {
+    talentId: profile.body.id, jobId: opening.body.id, notes: "Should be blocked",
+  })).status, 409);
+  assert((await api("/talents", ids.recruiter)).body.some((entry: { id: number }) => entry.id === profile.body.id));
 });

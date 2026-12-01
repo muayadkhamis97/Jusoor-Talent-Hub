@@ -377,6 +377,11 @@ test("earlier verified accounts retain ownership, invitations, roles and disable
     await client.query("UPDATE jusoor_talents SET owner_id='old-talent' WHERE id=$1",[t.id]);
     await client.query("UPDATE jusoor_jobs SET owner_id='old-employer' WHERE id=$1",[j.id]);
     await migrateAccounts(undefined,client);
+    const deactivationState = await client.query(
+      "SELECT deactivation_status,deactivation_requested_at FROM jusoor_talents WHERE id=$1",
+      [t.id],
+    );
+    assert.deepEqual(deactivationState.rows[0], { deactivation_status: "active", deactivation_requested_at: null });
     await client.query(`INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
       VALUES ('fixture@example.invalid','recruiter','fake-invitation','old-admin')`);
     await migrateAccounts(undefined,client);
@@ -424,6 +429,11 @@ async function startup(schema: string, client: DbClient) {
     ]);
     void ready;
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/healthz`)).status,200);
+    const deactivationColumn = await client.query(
+      `SELECT column_default FROM information_schema.columns
+       WHERE table_schema=current_schema() AND table_name='jusoor_talents' AND column_name='deactivation_status'`,
+    );
+    assert.equal(deactivationColumn.rows[0]?.column_default, "'active'::text");
     // Model the schema diff applied by Publish, independently of the legacy
     // account initialization scripts. Do not add production startup-time DDL.
     await client.query(`

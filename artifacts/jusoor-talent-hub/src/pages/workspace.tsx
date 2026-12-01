@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { useUser } from '@clerk/react';
 import { ArrowUpRight, Briefcase, MapPin, Pencil, Plus, Search, UserRound } from 'lucide-react';
 import {
   useListTalents, getListTalentsQueryKey, useListJobs, getListJobsQueryKey, useListApplications, getListApplicationsQueryKey,
-  useGetSummary, getGetSummaryQueryKey, useListActivity, getListActivityQueryKey, type Talent, type Job,
+  useGetSummary, getGetSummaryQueryKey, useListActivity, getListActivityQueryKey, useRequestTalentDeactivation, type Talent, type Job,
 } from '@workspace/api-client-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CategoryTag, DemoNotice, EmptyState, ErrorState, Monogram } from '@/components/bits';
@@ -15,6 +16,7 @@ import { useAccount, ROLE_LABEL, type Role } from '@/lib/account';
 import { AVAIL_DOT, POLL, STAGES, ago, errMsg } from '@/lib/jusoor';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/lib/language';
+import { useToast } from '@/hooks/use-toast';
 
 function Section({ eyebrow, title, action, children }: { eyebrow: string; title: string; action?: React.ReactNode; children: React.ReactNode }) {
   const { t } = useLanguage();
@@ -33,9 +35,26 @@ const btn = 'inline-flex items-center gap-2 rounded-full bg-clay px-4 py-2 text-
 
 function ProfilesPanel({ role }: { role: Role }) {
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
   const q = useListTalents({ query: { queryKey: getListTalentsQueryKey(), refetchInterval: POLL } });
+  const requestDeactivation = useRequestTalentDeactivation();
   const [dialog, setDialog] = useState<{ open: boolean; t?: Talent }>({ open: false });
+  const [confirmDeactivationId, setConfirmDeactivationId] = useState<number | null>(null);
   const list = role === 'recruiter' ? (q.data ?? []).slice(0, 6) : q.data ?? [];
+  const submitDeactivationRequest = async (id: number) => {
+    try {
+      await requestDeactivation.mutateAsync({ id });
+      setConfirmDeactivationId(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListTalentsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getListApplicationsQueryKey() }),
+      ]);
+      toast({ title: t('Deactivation request sent'), description: t('Your profile stays visible to employers until an admin approves the request.') });
+    } catch (error) {
+      toast({ title: t('Could not request deactivation'), description: t(errMsg(error)), variant: 'destructive' });
+    }
+  };
   return (
     <Section eyebrow={role === 'candidate' ? 'Private' : 'Talent'} title={role === 'candidate' ? 'Your profiles' : 'Recent profiles'}
       action={<div className="flex gap-2">{role === 'recruiter' && <Link href="/talent" className="rounded-full border px-4 py-2 text-sm hover:bg-card">{t('All talent')}</Link>}<button data-testid="button-new-profile" onClick={() => setDialog({ open: true })} className={btn}><Plus className="h-4 w-4" /> {t('New profile')}</button></div>}>
@@ -57,8 +76,21 @@ function ProfilesPanel({ role }: { role: Role }) {
                    <span className={cn('mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px]', talent.approvalStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : talent.approvalStatus === 'pending' ? 'bg-amber-100 text-amber-900' : 'bg-destructive/10 text-destructive')}>
                      {t(talent.approvalStatus === 'approved' ? 'Approved' : talent.approvalStatus === 'pending' ? 'Pending review' : 'Rejected')}
                    </span>
+                    {talent.deactivationStatus === 'pending' && <span className="ml-1 mt-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-[11px] text-amber-900">{t('Deactivation pending')}</span>}
+                    {talent.deactivationStatus === 'deactivated' && <span className="ml-1 mt-2 inline-flex rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">{t('Deactivated')}</span>}
+                    {talent.deactivationStatus === 'rejected' && <span className="ml-1 mt-2 inline-flex rounded-full bg-destructive/10 px-2.5 py-1 text-[11px] text-destructive">{t('Deactivation declined')}</span>}
                 </Link>
-                {talent.canManage && <button data-testid={`button-edit-my-talent-${talent.id}`} aria-label={t('Edit profile')} onClick={() => setDialog({ open: true, t: talent })} className="rounded-full border p-2 transition hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button>}
+                 <div className="flex shrink-0 flex-col items-end gap-2">
+                   {talent.canManage && talent.deactivationStatus !== 'deactivated' && <button data-testid={`button-edit-my-talent-${talent.id}`} aria-label={t('Edit profile')} onClick={() => setDialog({ open: true, t: talent })} className="rounded-full border p-2 transition hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button>}
+                   {role === 'candidate' && (talent.deactivationStatus === 'active' || talent.deactivationStatus === 'rejected') && (
+                     confirmDeactivationId === talent.id
+                       ? <div className="flex flex-col gap-1.5">
+                           <button type="button" disabled={requestDeactivation.isPending} onClick={() => void submitDeactivationRequest(talent.id)} className="rounded-full bg-destructive px-3 py-1.5 text-[11px] font-medium text-white disabled:opacity-50">{requestDeactivation.isPending ? t('Sending…') : t('Confirm request')}</button>
+                           <button type="button" onClick={() => setConfirmDeactivationId(null)} className="rounded-full border px-3 py-1.5 text-[11px]">{t('Cancel')}</button>
+                         </div>
+                       : <button type="button" onClick={() => setConfirmDeactivationId(talent.id)} className="rounded-full border border-destructive/30 px-3 py-1.5 text-[11px] text-destructive hover:bg-destructive/5">{t(talent.deactivationStatus === 'rejected' ? 'Request again' : 'Request deactivation')}</button>
+                   )}
+                 </div>
               </div>
             ))}
           </div>

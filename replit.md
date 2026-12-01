@@ -47,6 +47,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 - Clerk verifies identity. The application database owns role assignments; users may choose candidate or employer once, never recruiter or admin.
 - Candidates manage their own profiles and applications. Employers manage only their own jobs and those jobs' applicants. Recruiters manage their own profiles, jobs, and related applications; only platform admins have platform-wide access.
+- Candidate-requested profile deactivation requires admin approval. Pending requests remain visible to employers; approved requests hide the profile and its applications from employers without deleting preserved records. Rejected requests leave the profile active.
 - Talent profiles are not a public directory. Applying makes a profile visible to that job's employer. Withdrawing the last application to an employer removes that employer's access.
 - Candidate cover notes and internal hiring notes are stored separately. Internal notes never appear in candidate responses.
 - Example records remain hidden from lists and counts. Unowned records stay unowned; never infer ownership from a matching name or email. Previously authenticated Clerk-ID ownership is preserved.

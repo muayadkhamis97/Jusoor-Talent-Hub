@@ -34,9 +34,9 @@ export function AdminApprovals() {
     query: { queryKey: getGetAdminApprovalsQueryKey(), refetchInterval: 30_000 },
   });
   const review = useReviewAdminApproval();
-  const total = (queue.data?.talents.length ?? 0) + (queue.data?.jobs.length ?? 0) + (queue.data?.applications.length ?? 0);
+  const total = (queue.data?.talents.length ?? 0) + (queue.data?.jobs.length ?? 0) + (queue.data?.applications.length ?? 0) + (queue.data?.deactivationRequests.length ?? 0);
 
-  const decide = async (kind: 'talents' | 'jobs' | 'applications', id: number, approvalStatus: 'approved' | 'rejected') => {
+  const decide = async (kind: 'talents' | 'jobs' | 'applications' | 'deactivations', id: number, approvalStatus: 'approved' | 'rejected') => {
     try {
       await review.mutateAsync({ kind, id, data: { approvalStatus } });
       await Promise.all([
@@ -45,15 +45,19 @@ export function AdminApprovals() {
         queryClient.invalidateQueries({ queryKey: getGetAdminOverviewQueryKey() }),
       ]);
       toast({
-        title: t(approvalStatus === 'approved' ? 'Approved for Jusoor' : 'Rejected for Jusoor'),
-        description: t('The item owner can see this review status in their workspace.'),
+        title: t(kind === 'deactivations'
+          ? approvalStatus === 'approved' ? 'Profile deactivation approved' : 'Deactivation request declined'
+          : approvalStatus === 'approved' ? 'Approved for Jusoor' : 'Rejected for Jusoor'),
+        description: t(kind === 'deactivations'
+          ? approvalStatus === 'approved' ? 'The profile is now hidden from employers. Existing records are preserved.' : 'The profile remains active and visible.'
+          : 'The item owner can see this review status in their workspace.'),
       });
     } catch (error) {
       toast({ title: t('Could not save review'), description: t(errMsg(error)), variant: 'destructive' });
     }
   };
 
-  const reviewActions = (kind: 'talents' | 'jobs' | 'applications', id: number, canApprove = true) => (
+  const reviewActions = (kind: 'talents' | 'jobs' | 'applications' | 'deactivations', id: number, canApprove = true) => (
     <div className="mt-3 flex gap-2">
       <button type="button" disabled={review.isPending || !canApprove} onClick={() => void decide(kind, id, 'approved')}
         className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-xs font-medium text-sand disabled:cursor-not-allowed disabled:opacity-40">
@@ -72,16 +76,16 @@ export function AdminApprovals() {
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-clay">{t('Review before publishing')}</p>
           <h2 id="admin-approvals-title" className="mt-1 font-display text-2xl">{t('Items waiting for review')}</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t('Jobs stay private, profiles cannot apply, and applications stay hidden from employers until approved.')}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t('Jobs stay private, profiles cannot apply, and applications stay hidden from employers until approved. A profile remains visible to employers until its deactivation request is approved.')}</p>
         </div>
         {!queue.isLoading && !queue.isError && <span className="font-mono text-xs text-muted-foreground">{total} {t('waiting')}</span>}
       </div>
 
-      {queue.isLoading && <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((n) => <div key={n} className="h-56 animate-pulse rounded-2xl border bg-card" />)}</div>}
+      {queue.isLoading && <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map((n) => <div key={n} className="h-56 animate-pulse rounded-2xl border bg-card" />)}</div>}
       {queue.isError && <ErrorState message={errMsg(queue.error)} onRetry={() => void queue.refetch()} />}
       {queue.data && total === 0 && <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">{t('Nothing is waiting for review.')}</p>}
       {queue.data && total > 0 && (
-        <div className="grid items-start gap-4 lg:grid-cols-3">
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
           <ReviewSection title="Candidate profiles" count={queue.data.talents.length}>
             {queue.data.talents.length === 0 ? <p className="text-sm text-muted-foreground">{t('No candidate profiles are waiting.')}</p> :
               queue.data.talents.map((profile) => <article key={profile.id} className="rounded-xl border p-4">
@@ -117,6 +121,17 @@ export function AdminApprovals() {
                   <Link href={`/jobs/${application.jobId}`} className="inline-flex items-center gap-1 text-xs text-clay hover:underline">{t('View opening')} <ExternalLink className="h-3 w-3" /></Link>
                 </div>
                 {reviewActions('applications', application.id, application.canApprove)}
+              </article>)}
+          </ReviewSection>
+
+          <ReviewSection title="Profile deactivation requests" count={queue.data.deactivationRequests.length}>
+            {queue.data.deactivationRequests.length === 0 ? <p className="text-sm text-muted-foreground">{t('No profile deactivation requests are waiting.')}</p> :
+              queue.data.deactivationRequests.map((request) => <article key={request.id} className="rounded-xl border p-4">
+                <p className="font-medium">{request.name}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{request.role} · {request.location}</p>
+                <p className="mt-2 text-xs text-muted-foreground">{t('Requested')} {new Date(request.requestedAt).toLocaleDateString(language === 'ar' ? 'ar' : 'en')}</p>
+                <Link href={`/talent/${request.id}`} className="mt-2 inline-flex items-center gap-1 text-xs text-clay hover:underline">{t('View profile')} <ExternalLink className="h-3 w-3" /></Link>
+                {reviewActions('deactivations', request.id)}
               </article>)}
           </ReviewSection>
         </div>

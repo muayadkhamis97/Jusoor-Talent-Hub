@@ -13,4 +13,5 @@ export const AdminApprovalResultKind = {
   talents: 'talents',
   jobs: 'jobs',
   applications: 'applications',
+  deactivations: 'deactivations',
 } as const;

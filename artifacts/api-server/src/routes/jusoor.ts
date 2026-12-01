@@ -4,6 +4,7 @@ import { pool } from "@workspace/db";
 import {
   CreateTalentBody, UpdateTalentBody, UpdateTalentParams, DeleteTalentParams,
   ListTalentsResponse, CreateTalentResponse, UpdateTalentResponse,
+  RequestTalentDeactivationResponse,
   RequestTalentCvUploadBody, RequestTalentCvUploadResponse,
   CompleteTalentCvUploadBody, CompleteTalentCvUploadResponse,
   RequestTalentPhotoUploadBody, RequestTalentPhotoUploadResponse,
@@ -28,13 +29,15 @@ import adminRouter from "./jusoor-admin";
 const talentSelect = `SELECT t.*, t.created_at::text AS "createdAt",
  t.cv_name AS "cvName", t.cv_size AS "cvSize", t.cv_content_type AS "cvContentType",
  t.approval_status AS "approvalStatus",(t.cv_path IS NOT NULL) AS "hasCv",t.photo_name AS "photoName",t.photo_size AS "photoSize",
- t.photo_content_type AS "photoContentType",(t.photo_path IS NOT NULL) AS "hasPhoto" FROM jusoor_talents t`;
+ t.photo_content_type AS "photoContentType",(t.photo_path IS NOT NULL) AS "hasPhoto",
+ t.deactivation_status AS "deactivationStatus",t.deactivation_requested_at::text AS "deactivationRequestedAt" FROM jusoor_talents t`;
 const jobSelect = `SELECT j.*, j.created_at::text AS "createdAt",
  j.approval_status AS "approvalStatus",
  CASE WHEN ep.logo_path IS NOT NULL THEN '/api/jobs/' || j.id || '/company-logo' ELSE NULL END AS "companyLogoUrl",
  (SELECT count(*)::int FROM jusoor_applications a JOIN jusoor_talents t ON t.id=a.talent_id
    WHERE a.job_id=j.id AND a.is_example=false AND t.is_example=false
-     AND a.approval_status='approved' AND t.approval_status='approved') AS "applicationCount"
+      AND a.approval_status='approved' AND t.approval_status='approved'
+      AND t.deactivation_status<>'deactivated') AS "applicationCount"
  FROM jusoor_jobs j LEFT JOIN jusoor_employer_profiles ep ON ep.owner_id=j.owner_id`;
 
 export type MediaStorage = {
@@ -179,6 +182,46 @@ export function createJusoorRouter(
       res.status(404).json({ error: "Talent not found." }); return;
     }
     res.json(UpdateTalentResponse.parse(managed((await pool.query(`${talentSelect} WHERE t.id=$1`, [id])).rows[0], actor, "talent")));
+  });
+  router.post("/talents/:id/deactivation-request", requireRoles("candidate"), async (req, res): Promise<void> => {
+    const actor = actorOf(res)!;
+    const params = UpdateTalentParams.safeParse(req.params);
+    if (!params.success) { res.status(400).json({ error: "Invalid talent profile." }); return; }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const profile = (await client.query(
+        `SELECT id,deactivation_status AS "deactivationStatus"
+         FROM jusoor_talents t
+         WHERE t.id=$2 AND (${talentScope(actor, "t", true)})
+         FOR UPDATE`,
+        [actor.userId, params.data.id],
+      )).rows[0] as { id: number; deactivationStatus: string } | undefined;
+      if (!profile) { await client.query("ROLLBACK"); res.status(404).json({ error: "Talent profile not found." }); return; }
+      if (profile.deactivationStatus !== "active" && profile.deactivationStatus !== "rejected") {
+        await client.query("ROLLBACK");
+        res.status(409).json({ error: "This profile already has a deactivation decision." });
+        return;
+      }
+      const updated = await client.query(
+        `UPDATE jusoor_talents
+         SET deactivation_status='pending',deactivation_requested_at=now()
+         WHERE id=$1
+         RETURNING id,deactivation_status AS "deactivationStatus",deactivation_requested_at::text AS "deactivationRequestedAt"`,
+        [profile.id],
+      );
+      await client.query("INSERT INTO jusoor_activity(message,owner_id) VALUES ($1,$2)", [
+        `jusoor_talents: record ${profile.id} deactivation requested`,
+        actor.userId,
+      ]);
+      await client.query("COMMIT");
+      res.status(201).json(RequestTalentDeactivationResponse.parse(updated.rows[0]));
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   });
 
   router.post("/talents/:id/cv/upload-url", requireRoles("candidate", "recruiter", "admin"), async (req, res): Promise<void> => {
@@ -629,8 +672,9 @@ export function createJusoorRouter(
     const d = parsed.data, client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const talent = (await client.query(`SELECT t.id,t.approval_status AS "approvalStatus" FROM jusoor_talents t WHERE (${talentScope(actor, "t", true)}) AND t.id=$2 FOR SHARE`, [actor.userId,d.talentId])).rows[0] as {id:number;approvalStatus:string}|undefined;
+      const talent = (await client.query(`SELECT t.id,t.approval_status AS "approvalStatus",t.deactivation_status AS "deactivationStatus" FROM jusoor_talents t WHERE (${talentScope(actor, "t", true)}) AND t.id=$2 FOR SHARE`, [actor.userId,d.talentId])).rows[0] as {id:number;approvalStatus:string;deactivationStatus:string}|undefined;
       if (!talent) { await client.query("ROLLBACK"); res.status(404).json({ error: "Talent profile not found." }); return; }
+      if (talent.deactivationStatus === "deactivated") { await client.query("ROLLBACK"); res.status(409).json({ error: "This profile has been deactivated." }); return; }
       if (talent.approvalStatus !== "approved") { await client.query("ROLLBACK"); res.status(409).json({ error: "Your talent profile must be approved before you can apply." }); return; }
       const job = (await client.query("SELECT status,approval_status AS \"approvalStatus\",is_example FROM jusoor_jobs WHERE id=$1 FOR UPDATE", [d.jobId])).rows[0] as {status:string;approvalStatus:string;is_example:boolean}|undefined;
       if (!job) { await client.query("ROLLBACK"); res.status(404).json({ error: "Job not found." }); return; }

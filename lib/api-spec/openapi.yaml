@@ -42,7 +42,7 @@ paths:
       - name: kind
         in: path
         required: true
-        schema: { type: string, enum: [talents, jobs, applications] }
+        schema: { type: string, enum: [talents, jobs, applications, deactivations] }
       - name: id
         in: path
         required: true
@@ -254,6 +254,23 @@ paths:
         "400": { description: Unsupported file or invalid metadata }
         "403": { description: The user cannot update this talent profile }
         "404": { description: Talent profile not found }
+  /talents/{id}/deactivation-request:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    post:
+      operationId: requestTalentDeactivation
+      responses:
+        "201":
+          description: Deactivation request submitted for admin review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TalentDeactivationRequest" }
+        "403": { description: Candidate account required }
+        "404": { description: Candidate profile not found }
+        "409": { description: Deactivation request cannot be submitted in the current state }
   /talents/{id}/cv/complete:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
@@ -605,11 +622,12 @@ components:
             applications: { type: integer }
     AdminApprovals:
       type: object
-      required: [talents, jobs, applications]
+      required: [talents, jobs, applications, deactivationRequests]
       properties:
         talents: { type: array, items: { $ref: "#/components/schemas/AdminTalentApproval" } }
         jobs: { type: array, items: { $ref: "#/components/schemas/AdminJobApproval" } }
         applications: { type: array, items: { $ref: "#/components/schemas/AdminApplicationApproval" } }
+        deactivationRequests: { type: array, items: { $ref: "#/components/schemas/AdminTalentDeactivationApproval" } }
     AdminTalentApproval:
       type: object
       required: [id, name, role, location, createdAt]
@@ -644,6 +662,23 @@ components:
         coverNote: { type: string }
         canApprove: { type: boolean }
         blockedReason: { type: ["string", "null"] }
+    AdminTalentDeactivationApproval:
+      type: object
+      required: [id, name, role, location, createdAt, requestedAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        role: { type: string }
+        location: { type: string }
+        createdAt: { type: string }
+        requestedAt: { type: string }
+    TalentDeactivationRequest:
+      type: object
+      required: [id, deactivationStatus, deactivationRequestedAt]
+      properties:
+        id: { type: integer }
+        deactivationStatus: { type: string, enum: [pending] }
+        deactivationRequestedAt: { type: string }
     AdminApprovalDecision:
       type: object
       required: [approvalStatus]
@@ -653,7 +688,7 @@ components:
       type: object
       required: [kind, id, approvalStatus]
       properties:
-        kind: { type: string, enum: [talents, jobs, applications] }
+        kind: { type: string, enum: [talents, jobs, applications, deactivations] }
         id: { type: integer }
         approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
     AdminRoleChange:
@@ -714,12 +749,14 @@ components:
       allOf:
         - { $ref: "#/components/schemas/TalentInput" }
         - type: object
-          required: [id, createdAt, canManage, approvalStatus, cvName, cvSize, cvContentType, hasCv, photoName, photoSize, photoContentType, hasPhoto]
+          required: [id, createdAt, canManage, approvalStatus, deactivationStatus, deactivationRequestedAt, cvName, cvSize, cvContentType, hasCv, photoName, photoSize, photoContentType, hasPhoto]
           properties:
             id: { type: integer }
             createdAt: { type: string }
             canManage: { type: boolean }
             approvalStatus: { $ref: "#/components/schemas/ApprovalStatus" }
+            deactivationStatus: { type: string, enum: [active, pending, deactivated, rejected] }
+            deactivationRequestedAt: { type: ["string", "null"] }
             cvName: { type: ["string", "null"] }
             cvSize: { type: ["integer", "null"] }
             cvContentType: { type: ["string", "null"] }

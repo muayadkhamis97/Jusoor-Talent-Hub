@@ -156,10 +156,33 @@ export interface AdminApplicationApproval {
   blockedReason: string | null;
 }
 
+export interface AdminTalentDeactivationApproval {
+  id: number;
+  name: string;
+  role: string;
+  location: string;
+  createdAt: string;
+  requestedAt: string;
+}
+
 export interface AdminApprovals {
   talents: AdminTalentApproval[];
   jobs: AdminJobApproval[];
   applications: AdminApplicationApproval[];
+  deactivationRequests: AdminTalentDeactivationApproval[];
+}
+
+export type TalentDeactivationRequestDeactivationStatus = typeof TalentDeactivationRequestDeactivationStatus[keyof typeof TalentDeactivationRequestDeactivationStatus];
+
+
+export const TalentDeactivationRequestDeactivationStatus = {
+  pending: 'pending',
+} as const;
+
+export interface TalentDeactivationRequest {
+  id: number;
+  deactivationStatus: TalentDeactivationRequestDeactivationStatus;
+  deactivationRequestedAt: string;
 }
 
 export type AdminApprovalDecisionApprovalStatus = typeof AdminApprovalDecisionApprovalStatus[keyof typeof AdminApprovalDecisionApprovalStatus];
@@ -181,6 +204,7 @@ export const AdminApprovalResultKind = {
   talents: 'talents',
   jobs: 'jobs',
   applications: 'applications',
+  deactivations: 'deactivations',
 } as const;
 
 export type ApprovalStatus = typeof ApprovalStatus[keyof typeof ApprovalStatus];
@@ -315,11 +339,24 @@ export interface TalentInput {
   availability: TalentInputAvailability;
 }
 
+export type TalentDeactivationStatus = typeof TalentDeactivationStatus[keyof typeof TalentDeactivationStatus];
+
+
+export const TalentDeactivationStatus = {
+  active: 'active',
+  pending: 'pending',
+  deactivated: 'deactivated',
+  rejected: 'rejected',
+} as const;
+
 export type Talent = TalentInput & ({
   id: number;
   createdAt: string;
   canManage: boolean;
   approvalStatus: ApprovalStatus;
+  deactivationStatus: TalentDeactivationStatus;
+  /** @nullable */
+  deactivationRequestedAt: string | null;
   /** @nullable */
   cvName: string | null;
   /** @nullable */

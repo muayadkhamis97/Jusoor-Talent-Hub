@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ApprovalStatus } from './approvalStatus';
+import type { TalentDeactivationStatus } from './talentDeactivationStatus';
 import type { TalentInput } from './talentInput';
 
 export type Talent = TalentInput & ({
@@ -13,6 +14,9 @@ export type Talent = TalentInput & ({
   createdAt: string;
   canManage: boolean;
   approvalStatus: ApprovalStatus;
+  deactivationStatus: TalentDeactivationStatus;
+  /** @nullable */
+  deactivationRequestedAt: string | null;
   /** @nullable */
   cvName: string | null;
   /** @nullable */

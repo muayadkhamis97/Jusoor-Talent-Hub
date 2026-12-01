@@ -21,5 +21,7 @@ export const talentsTable = pgTable("jusoor_talents", {
   photoSize: integer("photo_size"),
   photoContentType: text("photo_content_type"),
   approvalStatus: text("approval_status").notNull().default("pending"),
+  deactivationStatus: text("deactivation_status").notNull().default("active"),
+  deactivationRequestedAt: timestamp("deactivation_requested_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

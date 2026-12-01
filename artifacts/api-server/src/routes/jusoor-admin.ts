@@ -13,7 +13,7 @@ import { actorOf, canManageRecruiters, hasConfiguredOwner, isConfiguredOwner, re
 const router = Router();
 router.use(requireRoles("admin"));
 router.get("/approvals", async (_req, res) => {
-  const [talents, jobs, applications] = await Promise.all([
+  const [talents, jobs, applications, deactivationRequests] = await Promise.all([
     pool.query(`SELECT t.id,t.name,t.role,t.location,t.created_at::text AS "createdAt"
       FROM jusoor_talents t
       WHERE t.approval_status='pending' AND t.is_example=false AND t.owner_id IS NOT NULL
@@ -25,8 +25,9 @@ router.get("/approvals", async (_req, res) => {
     pool.query(`SELECT a.id,a.talent_id AS "talentId",t.name AS "talentName",t.role AS "talentRole",
         a.job_id AS "jobId",j.title AS "jobTitle",j.company,a.created_at::text AS "createdAt",
         a.cover_note AS "coverNote",
-        (t.approval_status='approved' AND j.approval_status='approved' AND j.status='Open') AS "canApprove",
-        CASE WHEN t.approval_status<>'approved' THEN 'Candidate profile needs approval first.'
+        (t.deactivation_status<>'deactivated' AND t.approval_status='approved' AND j.approval_status='approved' AND j.status='Open') AS "canApprove",
+        CASE WHEN t.deactivation_status='deactivated' THEN 'Candidate profile has been deactivated.'
+          WHEN t.approval_status<>'approved' THEN 'Candidate profile needs approval first.'
           WHEN j.approval_status<>'approved' THEN 'Job posting needs approval first.'
           WHEN j.status<>'Open' THEN 'Job is closed.'
           ELSE NULL END AS "blockedReason"
@@ -37,11 +38,17 @@ router.get("/approvals", async (_req, res) => {
         AND t.is_example=false AND j.is_example=false
         AND t.owner_id IS NOT NULL AND j.owner_id IS NOT NULL
       ORDER BY a.created_at,a.id`),
+    pool.query(`SELECT t.id,t.name,t.role,t.location,t.created_at::text AS "createdAt",
+        t.deactivation_requested_at::text AS "requestedAt"
+      FROM jusoor_talents t
+      WHERE t.deactivation_status='pending' AND t.is_example=false AND t.owner_id IS NOT NULL
+      ORDER BY t.deactivation_requested_at,t.id`),
   ]);
   res.json(GetAdminApprovalsResponse.parse({
     talents: talents.rows,
     jobs: jobs.rows,
     applications: applications.rows,
+    deactivationRequests: deactivationRequests.rows,
   }));
 });
 router.patch("/approvals/:kind/:id", async (req, res): Promise<void> => {
@@ -55,8 +62,29 @@ router.patch("/approvals/:kind/:id", async (req, res): Promise<void> => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    if (kind === "deactivations") {
+      const pending = await client.query(
+        `SELECT id FROM jusoor_talents
+         WHERE id=$1 AND deactivation_status='pending' AND is_example=false AND owner_id IS NOT NULL
+         FOR UPDATE`,
+        [id],
+      );
+      if (!pending.rowCount) { await client.query("ROLLBACK"); res.status(404).json({ error: "Pending deactivation request not found." }); return; }
+      const deactivationStatus = approvalStatus === "approved" ? "deactivated" : "rejected";
+      await client.query(
+        `UPDATE jusoor_talents SET deactivation_status=$1 WHERE id=$2 AND deactivation_status='pending'`,
+        [deactivationStatus,id],
+      );
+      await client.query("INSERT INTO jusoor_activity(message,owner_id) VALUES ($1,$2)", [
+        `jusoor_talents: record ${id} deactivation ${approvalStatus}`,
+        actor.userId,
+      ]);
+      await client.query("COMMIT");
+      res.json(ReviewAdminApprovalResponse.parse({ kind, id, approvalStatus }));
+      return;
+    }
     if (kind === "applications") {
-      const row = (await client.query(`SELECT a.id,t.approval_status AS "talentStatus",
+      const row = (await client.query(`SELECT a.id,t.approval_status AS "talentStatus",t.deactivation_status AS "talentDeactivationStatus",
           j.approval_status AS "jobApprovalStatus",j.status AS "jobStatus"
         FROM jusoor_applications a
         JOIN jusoor_talents t ON t.id=a.talent_id
@@ -65,9 +93,12 @@ router.patch("/approvals/:kind/:id", async (req, res): Promise<void> => {
           AND t.is_example=false AND j.is_example=false
           AND t.owner_id IS NOT NULL AND j.owner_id IS NOT NULL
         FOR UPDATE OF a,t,j`, [id])).rows[0] as {
-          id: number; talentStatus: string; jobApprovalStatus: string; jobStatus: string;
+          id: number; talentStatus: string; talentDeactivationStatus: string; jobApprovalStatus: string; jobStatus: string;
         } | undefined;
       if (!row) { await client.query("ROLLBACK"); res.status(404).json({ error: "Pending item not found." }); return; }
+      if (approvalStatus === "approved" && row.talentDeactivationStatus === "deactivated") {
+        await client.query("ROLLBACK"); res.status(409).json({ error: "The candidate profile has been deactivated." }); return;
+      }
       if (approvalStatus === "approved" && row.talentStatus !== "approved") {
         await client.query("ROLLBACK"); res.status(409).json({ error: "Approve the candidate profile before approving this application." }); return;
       }

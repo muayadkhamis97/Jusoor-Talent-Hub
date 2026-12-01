@@ -8,9 +8,11 @@
 import type { AdminApplicationApproval } from './adminApplicationApproval';
 import type { AdminJobApproval } from './adminJobApproval';
 import type { AdminTalentApproval } from './adminTalentApproval';
+import type { AdminTalentDeactivationApproval } from './adminTalentDeactivationApproval';
 
 export interface AdminApprovals {
   talents: AdminTalentApproval[];
   jobs: AdminJobApproval[];
   applications: AdminApplicationApproval[];
+  deactivationRequests: AdminTalentDeactivationApproval[];
 }

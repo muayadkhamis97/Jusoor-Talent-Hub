@@ -50,6 +50,7 @@ import type {
   TalentCvUploadCompleteInput,
   TalentCvUploadInput,
   TalentCvUploadUrl,
+  TalentDeactivationRequest,
   TalentInput
 } from './api.schemas';
 
@@ -244,7 +245,7 @@ export function useGetAdminApprovals<TData = Awaited<ReturnType<typeof getAdminA
 
 
 
-export const getReviewAdminApprovalUrl = (kind: 'talents' | 'jobs' | 'applications',
+export const getReviewAdminApprovalUrl = (kind: 'talents' | 'jobs' | 'applications' | 'deactivations',
     id: number,) => {
 
 
@@ -253,7 +254,7 @@ export const getReviewAdminApprovalUrl = (kind: 'talents' | 'jobs' | 'applicatio
   return `/api/admin/approvals/${kind}/${id}`
 }
 
-export const reviewAdminApproval = async (kind: 'talents' | 'jobs' | 'applications',
+export const reviewAdminApproval = async (kind: 'talents' | 'jobs' | 'applications' | 'deactivations',
     id: number,
     adminApprovalDecision: AdminApprovalDecision, options?: Parameters<typeof customFetch>[1]): Promise<AdminApprovalResult> => {
 
@@ -302,7 +303,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReviewAdminApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAdminApproval>>>
     export type ReviewAdminApprovalMutationBody = BodyType<AdminApprovalDecision>
     export type ReviewAdminApprovalMutationError = ErrorType<void>
-    export type ReviewAdminApprovalMutationVariables = {kind: 'talents' | 'jobs' | 'applications';id: number;data: BodyType<AdminApprovalDecision>}
+    export type ReviewAdminApprovalMutationVariables = {kind: 'talents' | 'jobs' | 'applications' | 'deactivations';id: number;data: BodyType<AdminApprovalDecision>}
 
     export const useReviewAdminApproval = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAdminApproval>>, TError,ReviewAdminApprovalMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -1300,6 +1301,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRequestTalentCvUploadMutationOptions(options));
+    }
+
+export const getRequestTalentDeactivationUrl = (id: number,) => {
+
+
+
+
+  return `/api/talents/${id}/deactivation-request`
+}
+
+export const requestTalentDeactivation = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<TalentDeactivationRequest> => {
+
+  return customFetch<TalentDeactivationRequest>(getRequestTalentDeactivationUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestTalentDeactivationMutationKey = () => ['requestTalentDeactivation'] as const;
+
+export const getRequestTalentDeactivationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentDeactivation>>, TError,RequestTalentDeactivationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestTalentDeactivation>>, TError,RequestTalentDeactivationMutationVariables, TContext> => {
+
+const mutationKey = getRequestTalentDeactivationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestTalentDeactivation>>, RequestTalentDeactivationMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  requestTalentDeactivation(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestTalentDeactivationMutationResult = NonNullable<Awaited<ReturnType<typeof requestTalentDeactivation>>>
+
+    export type RequestTalentDeactivationMutationError = ErrorType<void>
+    export type RequestTalentDeactivationMutationVariables = {id: number}
+
+    export const useRequestTalentDeactivation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestTalentDeactivation>>, TError,RequestTalentDeactivationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestTalentDeactivation>>,
+        TError,
+        RequestTalentDeactivationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRequestTalentDeactivationMutationOptions(options));
     }
 
 export const getCompleteTalentCvUploadUrl = (id: number,) => {

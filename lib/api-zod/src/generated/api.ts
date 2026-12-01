@@ -72,6 +72,14 @@ export const GetAdminApprovalsResponse = zod.object({
   "coverNote": zod.string(),
   "canApprove": zod.boolean(),
   "blockedReason": zod.string().nullable()
+})),
+  "deactivationRequests": zod.array(zod.object({
+  "id": zod.int(),
+  "name": zod.string(),
+  "role": zod.string(),
+  "location": zod.string(),
+  "createdAt": zod.string(),
+  "requestedAt": zod.string()
 }))
 })
 
@@ -81,7 +89,7 @@ export const reviewAdminApprovalPathIdMin = 1;
 
 
 export const ReviewAdminApprovalParams = zod.object({
-  "kind": zod.enum(['talents', 'jobs', 'applications']),
+  "kind": zod.enum(['talents', 'jobs', 'applications', 'deactivations']),
   "id": zod.coerce.number().int().min(reviewAdminApprovalPathIdMin)
 })
 
@@ -90,7 +98,7 @@ export const ReviewAdminApprovalBody = zod.object({
 })
 
 export const ReviewAdminApprovalResponse = zod.object({
-  "kind": zod.enum(['talents', 'jobs', 'applications']),
+  "kind": zod.enum(['talents', 'jobs', 'applications', 'deactivations']),
   "id": zod.int(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected'])
 })
@@ -256,6 +264,8 @@ export const ListTalentsResponseItem = zod.object({
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "deactivationStatus": zod.enum(['active', 'pending', 'deactivated', 'rejected']),
+  "deactivationRequestedAt": zod.string().nullable(),
   "cvName": zod.string().nullable(),
   "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
@@ -329,6 +339,8 @@ export const CreateTalentResponse = zod.object({
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "deactivationStatus": zod.enum(['active', 'pending', 'deactivated', 'rejected']),
+  "deactivationRequestedAt": zod.string().nullable(),
   "cvName": zod.string().nullable(),
   "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
@@ -405,6 +417,8 @@ export const UpdateTalentResponse = zod.object({
   "createdAt": zod.string(),
   "canManage": zod.boolean(),
   "approvalStatus": zod.enum(['pending', 'approved', 'rejected']),
+  "deactivationStatus": zod.enum(['active', 'pending', 'deactivated', 'rejected']),
+  "deactivationRequestedAt": zod.string().nullable(),
   "cvName": zod.string().nullable(),
   "cvSize": zod.int().nullable(),
   "cvContentType": zod.string().nullable(),
@@ -444,6 +458,21 @@ export const RequestTalentCvUploadBody = zod.object({
 export const RequestTalentCvUploadResponse = zod.object({
   "uploadUrl": zod.url(),
   "uploadId": zod.int()
+})
+
+
+export const requestTalentDeactivationPathIdMin = 1;
+
+
+
+export const RequestTalentDeactivationParams = zod.object({
+  "id": zod.coerce.number().int().min(requestTalentDeactivationPathIdMin)
+})
+
+export const RequestTalentDeactivationResponse = zod.object({
+  "id": zod.int(),
+  "deactivationStatus": zod.enum(['pending']),
+  "deactivationRequestedAt": zod.string()
 })
 
 
