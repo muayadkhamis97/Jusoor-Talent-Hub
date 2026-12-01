@@ -1,1 +1,50 @@
-[]
+[
+  {
+    "id": "43ac8ccb-1732-41fe-a1a1-057c8b6beef8",
+    "position": 1,
+    "filepath": "src/pages/slides/Slide1.tsx",
+    "title": "Jusoor Talent Hub",
+    "description": "Team overview cover with Jusoor branding and team photo.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "65f34c6c-e5e7-479c-809f-c39c98e13f18",
+    "position": 2,
+    "filepath": "src/pages/slides/Slide2.tsx",
+    "title": "One platform, three connected parts",
+    "description": "Public pages, talent and employer workspaces, and staff controls.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "2aee4691-79a6-4f3f-97e9-2c168547f8d3",
+    "position": 3,
+    "filepath": "src/pages/slides/Slide3.tsx",
+    "title": "Candidate journey",
+    "description": "Candidate registration, profile approval, and applications.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "28d1ae3e-7e97-43aa-9b7f-b183a5ee2f14",
+    "position": 4,
+    "filepath": "src/pages/slides/Slide4.tsx",
+    "title": "Employer journey",
+    "description": "Employer branding, job review, and applicant privacy.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "410a1460-4d40-4429-bd8f-2b5063f85ebe",
+    "position": 5,
+    "filepath": "src/pages/slides/Slide5.tsx",
+    "title": "Jusoor team controls",
+    "description": "Admin and recruiter responsibilities and access scopes.",
+    "speakerNotes": ""
+  },
+  {
+    "id": "29bc58d7-1f68-480b-995d-499f719907c5",
+    "position": 6,
+    "filepath": "src/pages/slides/Slide6.tsx",
+    "title": "Approval gates and visibility",
+    "description": "The review order and visibility rules for profiles, jobs, and applications.",
+    "speakerNotes": ""
+  }
+]

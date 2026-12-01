@@ -75,7 +75,8 @@ function chartRows(chart: ImportedChartModel) {
       (sum: number, value) => sum + Math.abs(value ?? 0),
       0,
     );
-    const scale = percent && total > 0 ? 100 / total : 1;
+    const safeTotal = total ?? 0;
+    const scale = percent && safeTotal > 0 ? 100 / safeTotal : 1;
 
     return {
       category,
