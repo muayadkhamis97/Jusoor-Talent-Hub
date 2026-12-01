@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/jusoor-system-for-team/"
+title = "Jusoor System for Team"
+description = "An internal presentation introducing the Jusoor Talent Hub to the team, including its public pages, candidate and employer journeys, approval workflow, privacy boundaries, and operating roles."
+version = "1.0.0"
+id = "artifacts/jusoor-system-for-team"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/jusoor-system-for-team/" ]
+localPort = 19426
+
+[services.development]
+run = "pnpm --filter @workspace/jusoor-system-for-team run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/jusoor-system-for-team", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/jusoor-system-for-team/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19426"
+BASE_PATH = "/jusoor-system-for-team/"
