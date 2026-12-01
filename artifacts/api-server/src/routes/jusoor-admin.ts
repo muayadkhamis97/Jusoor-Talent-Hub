@@ -255,12 +255,43 @@ router.post("/invites", async (req, res) => {
 router.delete("/invites/:id", async (req, res) => {
   const params = DeleteAdminInviteParams.safeParse(req.params);
   if (!params.success) { res.status(400).json({ error: "Invalid invitation ID." }); return; }
-  const result = await pool.query("SELECT clerk_invitation_id FROM jusoor_invitations WHERE id=$1 AND status='pending'", [params.data.id]);
-  if (!result.rows[0]) { res.status(404).json({ error: "Pending invitation not found." }); return; }
-  try { await clerkClient.invitations.revokeInvitation(result.rows[0].clerk_invitation_id); }
-  catch { res.status(502).json({ error: "The invitation could not be cancelled. Please try again." }); return; }
-  await pool.query("UPDATE jusoor_invitations SET status='cancelled' WHERE id=$1", [params.data.id]);
-  res.sendStatus(204);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      "SELECT clerk_invitation_id FROM jusoor_invitations WHERE id=$1 AND status='pending' FOR UPDATE",
+      [params.data.id],
+    );
+    if (!result.rows[0]) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Pending invitation not found." });
+      return;
+    }
+    // Keep enrollment from accepting this invitation between Clerk revocation
+    // and the database status change.
+    try { await clerkClient.invitations.revokeInvitation(result.rows[0].clerk_invitation_id); }
+    catch {
+      await client.query("ROLLBACK");
+      res.status(502).json({ error: "The invitation could not be cancelled. Please try again." });
+      return;
+    }
+    const updated = await client.query(
+      "UPDATE jusoor_invitations SET status='cancelled' WHERE id=$1 AND status='pending' RETURNING id",
+      [params.data.id],
+    );
+    if (!updated.rowCount) {
+      await client.query("ROLLBACK");
+      res.status(404).json({ error: "Pending invitation not found." });
+      return;
+    }
+    await client.query("COMMIT");
+    res.sendStatus(204);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 });
 router.patch("/accounts/:userId", async (req, res) => {
   const params = UpdateAdminAccountParams.safeParse(req.params), parsed = UpdateAdminAccountBody.safeParse(req.body);

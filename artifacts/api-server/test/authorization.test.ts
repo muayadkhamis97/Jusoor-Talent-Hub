@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import type { File } from "@google-cloud/storage";
+import { clerkClient } from "@clerk/express";
 import express from "express";
 import type { Server } from "node:http";
 import { pool } from "@workspace/db";
@@ -12,7 +13,7 @@ import { findVerifiedPrimaryEmailUser, grantAdminUser, type ClerkEmailUser } fro
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
 const prefix = `authorization-${randomUUID()}`;
-const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, additionalAdmin: `${prefix}-additional-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, invitedAdmin: `${prefix}-invited-admin`, unverifiedAdmin: `${prefix}-unverified-admin`, mismatchedAdmin: `${prefix}-mismatched-admin`, cancelledAdmin: `${prefix}-cancelled-admin`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, bootstrapTarget: `${prefix}-bootstrap`, noEmail: `${prefix}-no-email` };
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, additionalAdmin: `${prefix}-additional-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, invitedAdmin: `${prefix}-invited-admin`, unverifiedAdmin: `${prefix}-unverified-admin`, mismatchedAdmin: `${prefix}-mismatched-admin`, cancelledAdmin: `${prefix}-cancelled-admin`, racingCancelledAdmin: `${prefix}-racing-cancelled-admin`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, bootstrapTarget: `${prefix}-bootstrap`, noEmail: `${prefix}-no-email` };
 const originalOwnerId = process.env.JUSOOR_OWNER_USER_ID;
 const verifiedEmailOverrides = new Map<string,string|null>();
 let server: Server;
@@ -460,6 +461,91 @@ test("admin invitations reject unverified, secondary-email, and cancelled enroll
     assert.equal(user.rowCount,0,`${scenario.userId} must not create an account`);
     const grant = await pool.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",[scenario.userId]);
     assert.equal(grant.rows[0].n,0,`${scenario.userId} must not receive an admin grant`);
+  }
+});
+test("cancelling an admin invitation blocks overlapping enrollment", async () => {
+  const email = `${ids.racingCancelledAdmin}@example.invalid`;
+  const invite = await pool.query(
+    `INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
+     VALUES ($1,'admin',$2,$3) RETURNING id`,
+    [email,`${prefix}-racing-admin-invite`,ids.recruiter],
+  );
+  let signalRevokeStarted!: () => void;
+  const revokeStarted = new Promise<void>((resolve) => { signalRevokeStarted = resolve; });
+  let releaseRevoke!: () => void;
+  const revokeGate = new Promise<void>((resolve) => { releaseRevoke = resolve; });
+  let revokedInvitationId: string | undefined;
+  const invitations = clerkClient.invitations;
+  const originalRevokeDescriptor = Object.getOwnPropertyDescriptor(invitations, "revokeInvitation");
+  Object.defineProperty(invitations, "revokeInvitation", {
+    configurable: true,
+    value: async (invitationId: string) => {
+      revokedInvitationId = invitationId;
+      signalRevokeStarted();
+      await revokeGate;
+    },
+  });
+
+  let cancellation: ReturnType<typeof api> | undefined;
+  let enrollment: ReturnType<typeof api> | undefined;
+  try {
+    cancellation = api(`/admin/invites/${invite.rows[0].id}`, ids.recruiter, "DELETE");
+    await revokeStarted;
+
+    let enrollmentFinished = false;
+    const enrollmentPromise = api("/account", ids.racingCancelledAdmin).then((result) => {
+      enrollmentFinished = true;
+      return result;
+    });
+    enrollment = enrollmentPromise;
+    let enrollmentWaitDetected = false;
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && !enrollmentFinished) {
+      const waiting = await pool.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_stat_activity
+           WHERE datname=current_database() AND pid<>pg_backend_pid()
+             AND wait_event_type='Lock' AND query ILIKE '%jusoor_invitations%'
+         ) AS waiting`,
+      );
+      if (waiting.rows[0].waiting) {
+        enrollmentWaitDetected = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    releaseRevoke();
+    const [cancelResult, enrollmentResult] = await Promise.all([cancellation, enrollmentPromise]);
+    assert.equal(enrollmentWaitDetected, true, "enrollment should wait for cancellation's invitation lock");
+    assert.equal(revokedInvitationId, `${prefix}-racing-admin-invite`);
+    assert.equal(cancelResult.status, 204);
+    assert.equal(enrollmentResult.status, 200);
+    assert.equal(enrollmentResult.body.role, null);
+
+    const invitationStatus = await pool.query(
+      "SELECT status FROM jusoor_invitations WHERE id=$1",
+      [invite.rows[0].id],
+    );
+    assert.equal(invitationStatus.rows[0].status, "cancelled");
+    const account = await pool.query(
+      "SELECT role FROM jusoor_users WHERE clerk_user_id=$1",
+      [ids.racingCancelledAdmin],
+    );
+    assert.equal(account.rowCount, 0, "cancelled enrollment must not create an account");
+    const grant = await pool.query(
+      "SELECT count(*)::int AS count FROM jusoor_admin_grants WHERE user_id=$1",
+      [ids.racingCancelledAdmin],
+    );
+    assert.equal(grant.rows[0].count, 0, "cancelled enrollment must not leave an admin grant");
+  } finally {
+    releaseRevoke();
+    if (originalRevokeDescriptor) {
+      Object.defineProperty(invitations, "revokeInvitation", originalRevokeDescriptor);
+    } else {
+      delete (invitations as unknown as Record<string, unknown>).revokeInvitation;
+    }
+    await Promise.allSettled([cancellation, enrollment].filter((request): request is ReturnType<typeof api> => !!request));
   }
 });
 test("only the configured owner can grant or revoke recruiter access with confirmation and audit", async () => {
