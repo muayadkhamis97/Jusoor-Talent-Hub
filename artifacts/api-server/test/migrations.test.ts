@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { Table } from "drizzle-orm";
+import { getTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import { pool } from "@workspace/db";
+import { ownerHandoffAuditTable, roleAuditTable } from "@workspace/db/schema";
 import { migrateAccounts } from "../src/lib/migrate-accounts";
 
 const baselineUrl = new URL("../../../lib/db/migrations/0000_recruitment_baseline.sql", import.meta.url);
+const roleAuditMigrationUrl = new URL("../../../lib/db/migrations/0002_role_audit.sql", import.meta.url);
+const ownerHandoffMigrationUrl = new URL("../../../lib/db/migrations/0003_owner_handoff_audit.sql", import.meta.url);
 const connect = () => pool.connect();
 type DbClient = Awaited<ReturnType<typeof connect>>;
 after(async () => { await pool.end(); });
@@ -27,6 +33,211 @@ async function isolatedSchema(run: (schema: string, client: DbClient) => Promise
     client.release();
   }
 }
+
+function assertAuditModelsAreExported() {
+  const roleAudit = getTableConfig(roleAuditTable);
+  const handoffAudit = getTableConfig(ownerHandoffAuditTable);
+
+  assert.equal(roleAudit.name, "jusoor_role_audit");
+  assert.deepEqual(roleAudit.columns.map((column) => [
+    column.name, column.getSQLType(), column.notNull, column.hasDefault,
+  ]), [
+    ["id", "bigserial", true, true],
+    ["actor_user_id", "text", true, false],
+    ["target_user_id", "text", true, false],
+    ["from_role", "text", true, false],
+    ["to_role", "text", true, false],
+    ["changed_at", "timestamp with time zone", true, true],
+  ]);
+  const roleIndex = roleAudit.indexes.find(({ config }) => config.name === "jusoor_role_audit_changed_at_idx");
+  assert(roleIndex, "role audit descending index must be exported");
+  assert.deepEqual(roleIndex.config.columns.map(({ name, indexConfig }) => [name, indexConfig.order]), [
+    ["changed_at", "desc"], ["id", "desc"],
+  ]);
+
+  assert.equal(handoffAudit.name, "jusoor_owner_handoff_audit");
+  assert.deepEqual(handoffAudit.columns.map((column) => [
+    column.name, column.getSQLType(), column.notNull, column.hasDefault,
+  ]), [
+    ["id", "bigserial", true, true],
+    ["from_owner_user_id", "text", true, false],
+    ["to_owner_user_id", "text", true, false],
+    ["status", "text", true, false],
+    ["prepared_by", "text", true, false],
+    ["reason", "text", true, false],
+    ["prepared_at", "timestamp with time zone", true, true],
+    ["completed_by", "text", false, false],
+    ["completed_at", "timestamp with time zone", false, false],
+    ["cancelled_by", "text", false, false],
+    ["cancellation_reason", "text", false, false],
+    ["cancelled_at", "timestamp with time zone", false, false],
+  ]);
+  assert.deepEqual(
+    handoffAudit.checks.map(({ name }) => name).sort(),
+    [
+      "jusoor_owner_handoff_audit_check",
+      "jusoor_owner_handoff_audit_check1",
+      "jusoor_owner_handoff_audit_status_check",
+    ].sort(),
+  );
+  const handoffIndexes = new Map(handoffAudit.indexes.map(({ config }) => [config.name, config]));
+  const preparedIndex = handoffIndexes.get("jusoor_owner_handoff_one_prepared_idx");
+  assert(preparedIndex?.unique, "one-prepared-handoff unique index must be exported");
+  assert(preparedIndex.where, "one-prepared-handoff index must remain partial");
+  const preparedPredicate = new PgDialect().sqlToQuery(preparedIndex.where);
+  assert.match(preparedPredicate.sql, /status.*['"]prepared['"]/i);
+  const handoffHistoryIndex = handoffIndexes.get("jusoor_owner_handoff_audit_created_idx");
+  assert(handoffHistoryIndex, "handoff history descending index must be exported");
+  assert.deepEqual(handoffHistoryIndex.columns.map(({ name, indexConfig }) => [name, indexConfig.order]), [
+    ["prepared_at", "desc"], ["id", "desc"],
+  ]);
+}
+
+async function runAuditSchemaPush(schema: string) {
+  const suffix = randomUUID().replaceAll("-", "");
+  const schemaFile = fileURLToPath(new URL(`./.schema-reconcile-${suffix}.ts`, import.meta.url));
+  const configFile = fileURLToPath(new URL(`./.schema-reconcile-${suffix}.mjs`, import.meta.url));
+  const schemaIndexUrl = new URL("../../../lib/db/src/schema/index.ts", import.meta.url).href;
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+
+  // Drizzle Kit ordinarily targets public. Rebind only these imported models
+  // in its isolated child process so the real push diff is scoped to this test schema.
+  await writeFile(schemaFile, `
+import { Table } from "drizzle-orm";
+import { ownerHandoffAuditTable, roleAuditTable } from ${JSON.stringify(schemaIndexUrl)};
+roleAuditTable[Table.Symbol.Schema] = ${JSON.stringify(schema)};
+ownerHandoffAuditTable[Table.Symbol.Schema] = ${JSON.stringify(schema)};
+export { ownerHandoffAuditTable, roleAuditTable };
+`);
+  await writeFile(configFile, `
+export default {
+  schema: ${JSON.stringify(schemaFile)},
+  dialect: "postgresql",
+  dbCredentials: { url: process.env.DATABASE_URL },
+  schemaFilter: [${JSON.stringify(schema)}],
+  tablesFilter: ["jusoor_role_audit", "jusoor_owner_handoff_audit"],
+};
+`);
+
+  try {
+    const child = spawn("pnpm", [
+      "--filter", "@workspace/db", "exec", "drizzle-kit", "push",
+      "--config", configFile, "--force", "--verbose",
+    ], {
+      cwd: root,
+      env: { ...process.env, PGOPTIONS: `-c search_path=${schema}` },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += String(chunk); });
+    child.stderr.on("data", (chunk) => { output += String(chunk); });
+    const [code] = await once(child, "exit") as [number | null];
+    assert.equal(code, 0, `isolated Drizzle schema push failed:\n${output}`);
+    return output;
+  } finally {
+    await Promise.all([rm(schemaFile, { force: true }), rm(configFile, { force: true })]);
+  }
+}
+
+async function assertAuditMigrationObjects(client: DbClient) {
+  const columns = (await client.query(`
+    SELECT table_name, column_name, data_type, is_nullable, column_default
+    FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name IN ('jusoor_role_audit', 'jusoor_owner_handoff_audit')
+    ORDER BY table_name, ordinal_position
+  `)).rows as {
+    table_name: string;
+    column_name: string;
+    data_type: string;
+    is_nullable: string;
+    column_default: string | null;
+  }[];
+  const columnSpecs = columns.map(({ table_name, column_name, data_type, is_nullable }) =>
+    `${table_name}.${column_name}:${data_type}:${is_nullable}`);
+  assert.deepEqual(columnSpecs, [
+    "jusoor_owner_handoff_audit.id:bigint:NO",
+    "jusoor_owner_handoff_audit.from_owner_user_id:text:NO",
+    "jusoor_owner_handoff_audit.to_owner_user_id:text:NO",
+    "jusoor_owner_handoff_audit.status:text:NO",
+    "jusoor_owner_handoff_audit.prepared_by:text:NO",
+    "jusoor_owner_handoff_audit.reason:text:NO",
+    "jusoor_owner_handoff_audit.prepared_at:timestamp with time zone:NO",
+    "jusoor_owner_handoff_audit.completed_by:text:YES",
+    "jusoor_owner_handoff_audit.completed_at:timestamp with time zone:YES",
+    "jusoor_owner_handoff_audit.cancelled_by:text:YES",
+    "jusoor_owner_handoff_audit.cancellation_reason:text:YES",
+    "jusoor_owner_handoff_audit.cancelled_at:timestamp with time zone:YES",
+    "jusoor_role_audit.id:bigint:NO",
+    "jusoor_role_audit.actor_user_id:text:NO",
+    "jusoor_role_audit.target_user_id:text:NO",
+    "jusoor_role_audit.from_role:text:NO",
+    "jusoor_role_audit.to_role:text:NO",
+    "jusoor_role_audit.changed_at:timestamp with time zone:NO",
+  ]);
+  for (const column of columns.filter(({ column_name }) =>
+    column_name === "id" || column_name === "changed_at" || column_name === "prepared_at"
+  )) {
+    assert(column.column_default, `${column.table_name}.${column.column_name} must retain its default`);
+  }
+
+  const indexes = (await client.query(`
+    SELECT indexname, indexdef
+    FROM pg_indexes
+    WHERE schemaname = current_schema()
+      AND tablename IN ('jusoor_role_audit', 'jusoor_owner_handoff_audit')
+  `)).rows as { indexname: string; indexdef: string }[];
+  const definitions = new Map(indexes.map(({ indexname, indexdef }) => [indexname, indexdef.toLowerCase()]));
+  assert.match(definitions.get("jusoor_role_audit_changed_at_idx") ?? "", /\(changed_at DESC(?: NULLS (?:FIRST|LAST))?, id DESC(?: NULLS (?:FIRST|LAST))?\)/i);
+  assert.match(definitions.get("jusoor_owner_handoff_audit_created_idx") ?? "", /\(prepared_at DESC(?: NULLS (?:FIRST|LAST))?, id DESC(?: NULLS (?:FIRST|LAST))?\)/i);
+  const preparedIndex = definitions.get("jusoor_owner_handoff_one_prepared_idx") ?? "";
+  assert.match(preparedIndex, /^CREATE UNIQUE INDEX/i);
+  assert.match(preparedIndex, /WHERE .*status.*prepared/i);
+
+  const checks = (await client.query(`
+    SELECT conname, pg_get_constraintdef(oid) AS definition
+    FROM pg_constraint
+    WHERE conrelid = 'jusoor_owner_handoff_audit'::regclass AND contype = 'c'
+  `)).rows as { conname: string; definition: string }[];
+  const checkDefinitions = new Map(checks.map(({ conname, definition }) => [conname, definition.toLowerCase()]));
+  assert.match(checkDefinitions.get("jusoor_owner_handoff_audit_status_check") ?? "", /prepared.*completed.*cancelled/);
+  assert.match(checkDefinitions.get("jusoor_owner_handoff_audit_check") ?? "", /from_owner_user_id.*<>.*to_owner_user_id/);
+  const stateCheck = checkDefinitions.get("jusoor_owner_handoff_audit_check1") ?? "";
+  assert.match(stateCheck, /prepared/);
+  assert.match(stateCheck, /completed/);
+  assert.match(stateCheck, /cancelled/);
+  assert.match(stateCheck, /completed_by/);
+  assert.match(stateCheck, /cancelled_by/);
+}
+
+test("audit schemas and legacy migrations reconcile without dropping audit history", async () => {
+  assertAuditModelsAreExported();
+  await isolatedSchema(async (schema, client) => {
+    await client.query(await readFile(roleAuditMigrationUrl, "utf8"));
+    await client.query(await readFile(ownerHandoffMigrationUrl, "utf8"));
+    await assertAuditMigrationObjects(client);
+
+    await client.query(`INSERT INTO jusoor_role_audit(actor_user_id,target_user_id,from_role,to_role)
+      VALUES ('schema-fixture-actor','schema-fixture-target','talent','recruiter')`);
+    await client.query(`INSERT INTO jusoor_owner_handoff_audit
+      (from_owner_user_id,to_owner_user_id,status,prepared_by,reason)
+      VALUES ('schema-fixture-from','schema-fixture-to','prepared','schema-fixture-operator','Keep this audit row')`);
+
+    const pushOutput = await runAuditSchemaPush(schema);
+    assert.doesNotMatch(
+      pushOutput,
+      /DROP\s+TABLE\s+(?:(?:"?[\w]+"?)\.)?"?jusoor_(?:role|owner_handoff)_audit"?/i,
+      "proposed schema reconciliation must not drop either audit table",
+    );
+    assert.doesNotMatch(pushOutput, /Found data-loss statements/i);
+    await assertAuditMigrationObjects(client);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_role_audit")).rows[0].n, 1);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM jusoor_owner_handoff_audit")).rows[0].n, 1);
+    await assert.rejects(client.query(`INSERT INTO jusoor_owner_handoff_audit
+      (from_owner_user_id,to_owner_user_id,status,prepared_by,reason)
+      VALUES ('second-prepared-from','second-prepared-to','prepared','schema-fixture-operator','Must remain unique')`), { code: "23505" });
+  });
+});
 
 async function insertLegacyRows(client: DbClient) {
   const t = (await client.query(`INSERT INTO jusoor_talents(name,role,location,category,skills,experience,bio,availability)
