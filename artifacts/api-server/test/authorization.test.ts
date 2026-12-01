@@ -365,6 +365,34 @@ test("internal hiring notes never reach candidates; stage updates still do", asy
   assert(!JSON.stringify(candidate.body).includes("CONFIDENTIAL"));
   assert.equal((await api("/applications",ids.e1)).body.find((entry:{id:number}) => entry.id === a1).notes, "CONFIDENTIAL hiring discussion");
 });
+test("employers cannot redirect an application by patching its candidate or job", async () => {
+  const submitted = await api("/applications",ids.c2,"POST",{talentId:t2,jobId:j1,notes:"Original application"});
+  assert.equal(submitted.status,201);
+  const applicationId = submitted.body.id as number;
+  createdApplications.push(applicationId);
+  assert.equal((await decideApproval("applications",applicationId)).status,200);
+
+  const changed = await api(`/applications/${applicationId}`,ids.e1,"PATCH",{
+    stage:"Interview",
+    notes:"Updated hiring notes",
+    talentId:t1,
+    jobId:j2,
+  });
+  assert.equal(changed.status,200);
+  assert.equal(changed.body.talentId,t2);
+  assert.equal(changed.body.jobId,j1);
+  assert.equal(changed.body.stage,"Interview");
+
+  const stored = (await pool.query(
+    `SELECT a.talent_id AS "talentId",a.job_id AS "jobId",j.owner_id AS "jobOwnerId"
+     FROM jusoor_applications a JOIN jusoor_jobs j ON j.id=a.job_id WHERE a.id=$1`,
+    [applicationId],
+  )).rows[0];
+  assert.deepEqual(stored,{talentId:t2,jobId:j1,jobOwnerId:ids.e1});
+
+  assert((await api("/applications",ids.e1)).body.some((entry:{id:number})=>entry.id===applicationId));
+  assert.equal((await api("/applications",ids.e2)).body.some((entry:{id:number})=>entry.id===applicationId),false);
+});
 test("agency admin actions and data remain forbidden to candidate/employer accounts", async () => {
   for (const who of [ids.c1, ids.e1]) for (const path of ["/summary","/activity"]) assert.equal((await api(path,who)).status, 403);
   assert.equal((await api("/summary",ids.recruiter)).status, 200);
