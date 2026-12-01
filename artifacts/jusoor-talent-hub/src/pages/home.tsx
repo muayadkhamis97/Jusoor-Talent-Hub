@@ -55,7 +55,7 @@ export default function Home() {
         </div>
         {/* category marquee */}
         <div className="border-y bg-ink text-sand overflow-hidden py-4">
-          <div className="marquee flex w-max gap-12 whitespace-nowrap font-display text-2xl italic font-light">
+          <div className="marquee flex w-max gap-12 whitespace-nowrap font-display text-2xl italic font-light" style={{ animationDuration: `${CATEGORIES.length * 8}s` }}>
             {[...Array(4)].flatMap((_, k) => CATEGORIES.map((c) => <span key={`${k}-${c}`} className="flex items-center gap-12">{t(c)}<span className="text-saffron not-italic">/</span></span>))}
           </div>
         </div>

@@ -10,7 +10,11 @@ import { formatDistanceToNow } from 'date-fns';
 import { ar } from 'date-fns/locale/ar';
 import type { Language } from '@/lib/language';
 
-export const CATEGORIES = ['Design', 'Engineering', 'Marketing', 'Product', 'Business'] as const;
+export const CATEGORIES = [
+  'Design', 'Engineering', 'Marketing', 'Product', 'Business',
+  'Programming', 'Coding', 'Software Development', 'Data & AI', 'Cybersecurity', 'Information Technology',
+  'Finance', 'Human Resources', 'Operations', 'Sales', 'Communications', 'Project Management', 'Education', 'Healthcare',
+] as const;
 export const AVAILABILITY = ['Available', 'Open to offers', 'Unavailable'] as const;
 export const JOB_TYPES = ['Full-time', 'Part-time', 'Contract'] as const;
 export const STAGES = ['Applied', 'Shortlisted', 'Interview', 'Offer', 'Hired', 'Rejected'] as const;

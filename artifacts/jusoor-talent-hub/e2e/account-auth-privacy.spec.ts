@@ -122,6 +122,15 @@ async function createJob(page: Page, title: string, company: string) {
   await page.getByTestId('input-description').fill(`Development-only browser test opening ${runId}.`);
   await page.getByTestId('button-submit').click();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
+  const account = await accountResponse(page);
+  expect(account.status).toBe(200);
+  const approved = await pool.query(
+    `UPDATE jusoor_jobs SET approval_status='approved'
+     WHERE owner_id=$1 AND title=$2 AND company=$3 AND approval_status='pending'
+     RETURNING id`,
+    [account.body.userId, title, company],
+  );
+  expect(approved.rowCount).toBe(1);
 }
 
 async function createTalentProfile(page: Page, name: string) {
@@ -132,12 +141,35 @@ async function createTalentProfile(page: Page, name: string) {
   await page.getByTestId('input-location').fill('Amman');
   await page.getByTestId('button-submit').click();
   await expect(page.getByText(name, { exact: true })).toBeVisible();
+  const account = await accountResponse(page);
+  expect(account.status).toBe(200);
+  const approved = await pool.query(
+    `UPDATE jusoor_talents SET approval_status='approved'
+     WHERE owner_id=$1 AND name=$2 AND approval_status='pending'
+     RETURNING id`,
+    [account.body.userId, name],
+  );
+  expect(approved.rowCount).toBe(1);
 }
 
 async function signOut(page: Page) {
   await page.getByTestId('button-user-menu').click();
   await page.getByTestId('button-sign-out').click();
   await expect(page.getByTestId('link-sign-in')).toBeVisible();
+}
+
+async function approveApplication(page: Page, talentName: string, jobTitle: string) {
+  const account = await accountResponse(page);
+  expect(account.status).toBe(200);
+  const approved = await pool.query(
+    `UPDATE jusoor_applications a SET approval_status='approved'
+     FROM jusoor_talents t, jusoor_jobs j
+     WHERE a.talent_id=t.id AND a.job_id=j.id
+       AND t.owner_id=$1 AND t.name=$2 AND j.title=$3 AND a.approval_status='pending'
+     RETURNING a.id`,
+    [account.body.userId, talentName, jobTitle],
+  );
+  expect(approved.rowCount).toBe(1);
 }
 
 async function accountResponse(page: Page) {
@@ -361,6 +393,7 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await page.getByTestId('input-notes').fill(`Candidate cover note ${runId}`);
       await page.getByTestId('button-submit').click();
       await expect(page.getByText('Application sent', { exact: true })).toBeVisible();
+      await approveApplication(page, candidateProfileName, jobTitle);
       expect(await finishSwitchProbe(page)).toEqual([]);
       await signOut(page);
 
@@ -380,6 +413,7 @@ test.describe('Clerk browser sign-in and account privacy', () => {
       await page.getByTestId('input-notes').fill(`Second candidate cover note ${runId}`);
       await page.getByTestId('button-submit').click();
       await expect(page.getByText('Application sent', { exact: true })).toBeVisible();
+      await approveApplication(page, secondCandidateProfileName, secondJobTitle);
       await signOut(page);
 
       // Employer one sees only its application and can save private notes.
