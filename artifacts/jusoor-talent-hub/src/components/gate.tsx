@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Building2, Check, Lock, UserRound } from 'lucide-react';
@@ -20,16 +20,17 @@ export function PageSkeleton() {
   );
 }
 
-export function PrivateGate({ what = 'this page' }: { what?: string }) {
+export function PrivateGate({ what = 'this page', signupRole }: { what?: string; signupRole?: AccountInputRole }) {
   const { t } = useLanguage();
+  const signInHref = signupRole ? `/sign-in?role=${signupRole}` : '/sign-in';
   return (
     <div className="mx-auto max-w-xl px-5 py-24 text-center rise">
       <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-ink text-saffron"><Lock className="h-5 w-5" /></div>
       <h1 className="mt-6 text-4xl font-light tracking-tight">{t('Sign in to see')} {t(what)}.</h1>
       <p className="mt-3 text-muted-foreground">{t("Talent profiles and applications are private. They're shown only to the person they belong to, employers they apply to, and Jusoor recruiters.")}</p>
       <div className="mt-8 flex justify-center gap-3">
-        <Link href="/sign-in" data-testid="link-gate-sign-in" className="rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5">{t('Sign in')}</Link>
-        <Link href="/sign-up" data-testid="link-gate-sign-up" className="rounded-full border px-6 py-3 transition hover:bg-card">{t('Create an account')}</Link>
+        <Link href={signInHref} data-testid="link-gate-sign-in" className="rounded-full bg-ink px-6 py-3 text-sand transition hover:-translate-y-0.5">{t('Sign in')}</Link>
+        <Link href={signupRole ? `/sign-up?role=${signupRole}` : '/sign-up'} data-testid="link-gate-sign-up" className="rounded-full border px-6 py-3 transition hover:bg-card">{t('Create an account')}</Link>
       </div>
     </div>
   );
@@ -40,7 +41,7 @@ const CHOICES: { role: AccountInputRole; icon: typeof UserRound; title: string; 
   { role: 'employer', icon: Building2, title: "I'm hiring", body: 'Post openings and review the people who apply.', points: ['Open roles are listed publicly; closed ones stay with you', 'See only the candidates who applied to your roles', 'Keep internal notes the candidate never sees'] },
 ];
 
-export function Enrollment() {
+export function Enrollment({ defaultRole }: { defaultRole?: AccountInputRole }) {
   const { t } = useLanguage();
   const qc = useQueryClient();
   const enroll = useEnrollAccount();
@@ -48,15 +49,15 @@ export function Enrollment() {
   const { toast } = useToast();
   const [pick, setPick] = useState<AccountInputRole | null>(null);
   const [error, setError] = useState('');
+  const autoEnrollmentStarted = useRef(false);
 
-  const confirm = async () => {
-    if (!pick) return;
+  const enrollRole = useCallback(async (role: AccountInputRole) => {
     setError('');
     try {
-      const acc = await enroll.mutateAsync({ data: { role: pick } });
+      const acc = await enroll.mutateAsync({ data: { role } });
       qc.setQueryData(getGetAccountQueryKey(), acc);
       await invalidate();
-      toast({ title: t('You are all set'), description: t(pick === 'candidate' ? 'Start with your private profile.' : 'Post your first opening whenever you are ready.') });
+      toast({ title: t('You are all set'), description: t(role === 'candidate' ? 'Start with your private profile.' : 'Post your first opening whenever you are ready.') });
     } catch (e) {
       const msg = errMsg(e);
       if (/409|already/i.test(msg) || /409/.test(String((e as { status?: number })?.status))) {
@@ -65,7 +66,33 @@ export function Enrollment() {
       }
       setError(msg);
     }
+  }, [enroll.mutateAsync, invalidate, qc, t, toast]);
+
+  useEffect(() => {
+    if (!defaultRole || autoEnrollmentStarted.current) return;
+    autoEnrollmentStarted.current = true;
+    void enrollRole(defaultRole);
+  }, [defaultRole, enrollRole]);
+
+  const confirm = () => {
+    if (pick) void enrollRole(pick);
   };
+
+  if (defaultRole) {
+    return (
+      <div className="mx-auto max-w-xl px-5 py-16">
+        {error ? (
+          <ErrorState message={errMsg(error)} onRetry={() => { setError(''); void enrollRole(defaultRole); }} />
+        ) : (
+          <div className="space-y-5" role="status" aria-live="polite" data-testid="status-role-enrollment">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-12 w-2/3" />
+            <p className="text-muted-foreground">{t('Setting up your workspace…')}</p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl px-5 py-14 md:py-20">
@@ -106,11 +133,11 @@ export function Enrollment() {
 }
 
 /** Requires a signed-in, enrolled account before rendering private content. */
-export function Members({ children, what }: { children: ReactNode; what?: string }) {
+export function Members({ children, what, defaultRole }: { children: ReactNode; what?: string; defaultRole?: AccountInputRole }) {
   const acc = useAccount();
   if (acc.loading) return <PageSkeleton />;
-  if (!acc.signedIn) return <PrivateGate what={what} />;
+  if (!acc.signedIn) return <PrivateGate what={what} signupRole={defaultRole} />;
   if (acc.error) return <div className="mx-auto max-w-xl px-5 py-16"><ErrorState message={errMsg(acc.error)} onRetry={() => acc.refetch()} /></div>;
-  if (!acc.enrolled) return <Enrollment />;
+  if (!acc.enrolled) return <Enrollment defaultRole={defaultRole} />;
   return <>{children}</>;
 }

@@ -93,7 +93,7 @@ Development and production have separate Clerk identities. A development grant d
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Talent and job-application signup paths enroll unassigned users as candidates directly; do not show candidates the employer role choice. Employer registration remains available through its own path, and recruiters stay admin-assigned.
 
 ## Gotchas
 

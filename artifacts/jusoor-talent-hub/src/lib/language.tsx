@@ -345,6 +345,8 @@ const ARABIC: Record<string, string> = {
   'bridge': 'الجسر',
   'are you on?': 'يمثلك؟',
   "This decides what you can see and do. It's a one-time choice, so pick the one that fits how you'll use Jusoor.": 'يحدد هذا ما يمكنك رؤيته والقيام به. إنه اختيار لمرة واحدة، لذا اختر ما يناسب طريقة استخدامك لجسور.',
+  'Set up your candidate account to apply.': 'أنشئ حسابك كباحث عن عمل لتتمكن من التقديم.',
+  'Continue as a candidate': 'المتابعة كمرشح',
   "Jusoor recruiters are added by our team directly and can't be chosen here.": 'يضيف فريق جسور مسؤولي التوظيف مباشرة، ولا يمكن اختيارهم هنا.',
   'Setting up your workspace…': 'جارٍ إعداد مساحة عملك…',
   'Continue as': 'المتابعة بصفة',

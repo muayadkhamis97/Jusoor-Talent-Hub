@@ -66,13 +66,13 @@ export default function JobDetail() {
               <>
                 <p className="font-display text-2xl font-light">{t(isOpen ? 'Interested in this role?' : 'This opening is closed')}</p>
                 <p className="mt-2 text-sm text-sand/70">{t('Sign in to apply with a private profile. Only')} {j.company} {t('and Jusoor recruiters will see it.')}</p>
-                {isOpen && <Link href="/sign-in" data-testid="link-apply-sign-in" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-saffron px-5 py-3 font-medium text-ink transition hover:-translate-y-0.5"><Send className="h-4 w-4" /> {t('Sign in to apply')}</Link>}
+                {isOpen && <Link href="/sign-in?role=candidate" data-testid="link-apply-sign-in" className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-saffron px-5 py-3 font-medium text-ink transition hover:-translate-y-0.5"><Send className="h-4 w-4" /> {t('Sign in to apply')}</Link>}
               </>
             ) : !acc.enrolled ? (
               <>
                 <p className="font-display text-2xl font-light">{t('Finish setting up')}</p>
-                <p className="mt-2 text-sm text-sand/70">{t("Tell us whether you're hiring or looking, then come back to apply.")}</p>
-                <Link href="/workspace" data-testid="link-finish-setup" className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-saffron px-5 py-3 font-medium text-ink transition hover:-translate-y-0.5">{t('Choose your account type')}</Link>
+                <p className="mt-2 text-sm text-sand/70">{t('Set up your candidate account to apply.')}</p>
+                <Link href="/candidate-enrollment" data-testid="link-finish-setup" className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-saffron px-5 py-3 font-medium text-ink transition hover:-translate-y-0.5">{t('Continue as a candidate')}</Link>
               </>
             ) : acc.can.apply ? (
               <>

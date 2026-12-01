@@ -19,7 +19,7 @@ export default function Home() {
   const { signedIn } = useAccount();
   const jobs = useListJobs({ query: { queryKey: getListJobsQueryKey(), refetchInterval: POLL } });
   const open = (jobs.data ?? []).filter((j) => j.status === 'Open').slice(0, 4);
-  const startHref = signedIn ? '/workspace' : '/sign-up';
+  const startHref = signedIn ? '/workspace' : '/sign-up?role=candidate';
 
   return (
     <div>

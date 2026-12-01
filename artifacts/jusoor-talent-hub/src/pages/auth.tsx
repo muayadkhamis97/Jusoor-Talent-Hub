@@ -1,9 +1,28 @@
 import { SignIn, SignUp } from '@clerk/react';
+import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { ArrowLeft } from 'lucide-react';
 import { LanguageSwitch, useLanguage } from '@/lib/language';
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
+const CANDIDATE_SIGNUP_INTENT = 'jusoor:candidate-signup-intent';
+
+function useCandidateSignupIntent() {
+  const requested = new URLSearchParams(window.location.search).get('role') === 'candidate';
+  const [candidateIntent] = useState(
+    () => requested || window.sessionStorage.getItem(CANDIDATE_SIGNUP_INTENT) === 'candidate',
+  );
+
+  useEffect(() => {
+    if (candidateIntent) window.sessionStorage.setItem(CANDIDATE_SIGNUP_INTENT, 'candidate');
+  }, [candidateIntent]);
+
+  return candidateIntent;
+}
+
+export function clearCandidateSignupIntent() {
+  window.sessionStorage.removeItem(CANDIDATE_SIGNUP_INTENT);
+}
 
 function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kicker: string; line: React.ReactNode }) {
   const { t } = useLanguage();
@@ -32,18 +51,30 @@ function AuthFrame({ children, kicker, line }: { children: React.ReactNode; kick
 
 export function SignInPage() {
   const { language } = useLanguage();
+  const candidateIntent = useCandidateSignupIntent();
   return (
     <AuthFrame kicker="Welcome back" line={language === 'ar' ? <>تابع من حيث <em className="text-saffron">توقفت.</em></> : <>Pick up where <em className="text-saffron">you left off.</em></>}>
-      <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} />
+      <SignIn
+        routing="path"
+        path={`${basePath}/sign-in`}
+        signUpUrl={candidateIntent ? `${basePath}/sign-up?role=candidate` : `${basePath}/sign-up`}
+        forceRedirectUrl={candidateIntent ? `${basePath}/candidate-enrollment` : undefined}
+      />
     </AuthFrame>
   );
 }
 
 export function SignUpPage() {
   const { language } = useLanguage();
+  const candidateIntent = useCandidateSignupIntent();
   return (
     <AuthFrame kicker="Join Jusoor" line={language === 'ar' ? <>نسدّ <br /><em className="text-saffron">فجوة الفرص</em></> : <>Bridging the <br /><em className="text-saffron">Opportunity Gap</em></>}>
-      <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />
+      <SignUp
+        routing="path"
+        path={`${basePath}/sign-up`}
+        signInUrl={candidateIntent ? `${basePath}/sign-in?role=candidate` : `${basePath}/sign-in`}
+        forceRedirectUrl={candidateIntent ? `${basePath}/candidate-enrollment` : undefined}
+      />
     </AuthFrame>
   );
 }

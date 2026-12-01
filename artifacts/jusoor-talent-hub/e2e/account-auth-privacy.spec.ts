@@ -37,10 +37,7 @@ async function fillIfVisible(page: Page, selector: string, value: string) {
   if (await field.isVisible().catch(() => false)) await field.fill(value);
 }
 
-async function signUp(page: Page, user: { email: string; firstName: string }) {
-  await setupClerkTestingToken({ page });
-  await page.goto('/sign-up');
-
+async function completeSignUp(page: Page, user: { email: string; firstName: string }) {
   await fillIfVisible(page, 'input[name="firstName"]', user.firstName);
   await fillIfVisible(page, 'input[name="lastName"]', 'Test');
   await fillIfVisible(page, 'input[name="username"]', `${user.firstName.toLowerCase()}test`);
@@ -54,6 +51,21 @@ async function signUp(page: Page, user: { email: string; firstName: string }) {
   await expect(verificationCode).toBeVisible();
   await verificationCode.pressSequentially('424242');
   await expect(page.getByTestId('button-user-menu')).toBeVisible();
+}
+
+async function signUp(page: Page, user: { email: string; firstName: string }, path = '/sign-up') {
+  await setupClerkTestingToken({ page });
+  await page.goto(path);
+  await completeSignUp(page, user);
+}
+
+async function signUpFromTalent(page: Page, user: { email: string; firstName: string }) {
+  await setupClerkTestingToken({ page });
+  await page.goto('/talent');
+  await page.getByTestId('link-gate-sign-up').click();
+  await expect(page).toHaveURL(/\/sign-up\?role=candidate$/);
+  await completeSignUp(page, user);
+  await expect(page.getByTestId('text-workspace-greeting')).toBeVisible();
 }
 
 async function signIn(page: Page, user: { email: string }) {
@@ -262,17 +274,16 @@ async function deleteCreatedDatabaseRows() {
 test.describe('Clerk browser sign-in and account privacy', () => {
   test('verifies sign-up, enrollment, sign-in, logout, account switching, and private hiring notes', async ({ page }) => {
     try {
-      // Candidate sign-up and verification are exercised in the real Clerk component.
-      await signUp(page, candidate);
+      // The Talent entry path enrolls the user directly as a candidate after Clerk verification.
+      await signUpFromTalent(page, candidate);
       const candidateAccount = await accountResponse(page);
       expect(candidateAccount.status).toBe(200);
-      expect(candidateAccount.body.role).toBeNull();
+      expect(candidateAccount.body.role).toBe('candidate');
       const candidateUserId = candidateAccount.body.userId as string;
       expect(candidateUserId).toBeTruthy();
       createdUserIds.set(candidate.email, candidateUserId);
 
-      await enroll(page, 'candidate');
-      expect((await accountResponse(page)).body.role).toBe('candidate');
+      await expect(page.getByTestId('option-role-employer')).toHaveCount(0);
       await createTalentProfile(page, candidateProfileName);
 
       // Candidate-owned profile data must not flash after a different identity signs in.
