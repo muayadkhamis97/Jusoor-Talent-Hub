@@ -42,7 +42,14 @@ export async function resolveAccount(userId: string, email: string, requestedRol
       };
     }
     const invitation = await client.query(
-      "SELECT id,role,invited_by AS \"invitedBy\" FROM jusoor_invitations WHERE email=$1 AND status='pending' ORDER BY id DESC LIMIT 1 FOR UPDATE", [email]);
+      `SELECT id,role,invited_by AS "invitedBy" FROM jusoor_invitations
+       WHERE email=$1 AND status='pending'
+         AND (role <> 'admin' OR NOT EXISTS (
+           SELECT 1 FROM jusoor_invitations accepted
+           WHERE accepted.email=jusoor_invitations.email
+             AND accepted.role='admin' AND accepted.status='accepted'
+         ))
+       ORDER BY id DESC LIMIT 1 FOR UPDATE`, [email]);
     const invited = invitation.rows[0];
     const role = configuredOwner ? "admin" :
       invited && ["admin", "talent", "recruiter"].includes(invited.role) ? invited.role : requestedRole;

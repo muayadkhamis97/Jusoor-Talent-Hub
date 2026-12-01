@@ -13,7 +13,7 @@ import { findVerifiedPrimaryEmailUser, grantAdminUser, type ClerkEmailUser } fro
 // Real HTTP + PostgreSQL. Only identity verification is replaced in this isolated test
 // server; no test identities/headers are recognized by the production app.
 const prefix = `authorization-${randomUUID()}`;
-const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, additionalAdmin: `${prefix}-additional-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, invitedAdmin: `${prefix}-invited-admin`, unverifiedAdmin: `${prefix}-unverified-admin`, mismatchedAdmin: `${prefix}-mismatched-admin`, cancelledAdmin: `${prefix}-cancelled-admin`, racingCancelledAdmin: `${prefix}-racing-cancelled-admin`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, bootstrapTarget: `${prefix}-bootstrap`, noEmail: `${prefix}-no-email` };
+const ids = { c1: `${prefix}-c1`, c2: `${prefix}-c2`, e1: `${prefix}-e1`, e2: `${prefix}-e2`, recruiter: `${prefix}-owner`, legacyAdmin: `${prefix}-legacy-admin`, additionalAdmin: `${prefix}-additional-admin`, scopedRecruiter: `${prefix}-r`, invited: `${prefix}-invited`, invitedAdmin: `${prefix}-invited-admin`, secondInvitedAdmin: `${prefix}-second-invited-admin`, unverifiedAdmin: `${prefix}-unverified-admin`, mismatchedAdmin: `${prefix}-mismatched-admin`, cancelledAdmin: `${prefix}-cancelled-admin`, racingCancelledAdmin: `${prefix}-racing-cancelled-admin`, fresh: `${prefix}-new`, accessTarget: `${prefix}-target`, bootstrapTarget: `${prefix}-bootstrap`, noEmail: `${prefix}-no-email` };
 const originalOwnerId = process.env.JUSOOR_OWNER_USER_ID;
 const verifiedEmailOverrides = new Map<string,string|null>();
 let server: Server;
@@ -408,10 +408,17 @@ test("verified invitations survive enrollment and disabling or demoting an accou
   assert.equal((await pool.query("SELECT role FROM jusoor_accounts WHERE user_id=$1",[ids.invited])).rows[0].role,"employer");
 });
 test("admin invitations grant access only after verified enrollment and record the grant", async () => {
+  const invitedEmail = `${ids.invitedAdmin}@example.invalid`;
   await pool.query(`INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
-    VALUES ($1,'admin',$2,$3)`,[`${ids.invitedAdmin}@example.invalid`,`${prefix}-admin-invite`,ids.recruiter]);
+    VALUES ($1,'admin',$2,$3)`,[invitedEmail,`${prefix}-admin-invite`,ids.recruiter]);
   const enrollment = await api("/account",ids.invitedAdmin);
   assert.equal(enrollment.body.role,"admin");
+  await pool.query(`INSERT INTO jusoor_invitations(email,role,clerk_invitation_id,invited_by)
+    VALUES ($1,'admin',$2,$3)`,[invitedEmail,`${prefix}-duplicate-admin-invite`,ids.recruiter]);
+  assert.deepEqual((await pool.query(
+    "SELECT status FROM jusoor_invitations WHERE email=$1 ORDER BY id",
+    [invitedEmail],
+  )).rows.map((row: {status:string}) => row.status),["accepted","pending"]);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",[ids.invitedAdmin])).rows[0].n,1);
   assert.equal((await api("/admin/overview",ids.invitedAdmin)).status,200);
   const audit = await pool.query(`SELECT actor_user_id,target_user_id,from_role,to_role
@@ -419,6 +426,28 @@ test("admin invitations grant access only after verified enrollment and record t
   assert.deepEqual(audit.rows[0],{
     actor_user_id:ids.recruiter,target_user_id:ids.invitedAdmin,from_role:"unassigned",to_role:"admin",
   });
+
+  verifiedEmailOverrides.set(ids.secondInvitedAdmin, invitedEmail);
+  const secondEnrollment = await api("/account",ids.secondInvitedAdmin,"POST",{role:"candidate"});
+  assert.equal(secondEnrollment.status,200);
+  assert.notEqual(secondEnrollment.body.role,"admin");
+  const secondAccount = await pool.query(
+    "SELECT role FROM jusoor_users WHERE clerk_user_id=$1",
+    [ids.secondInvitedAdmin],
+  );
+  assert.equal(secondAccount.rows[0].role,"talent");
+  assert.equal((await pool.query(
+    "SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",
+    [ids.secondInvitedAdmin],
+  )).rows[0].n,0);
+  assert.equal((await api("/admin/overview",ids.secondInvitedAdmin)).status,403);
+
+  assert.equal((await pool.query(
+    "SELECT count(*)::int AS n FROM jusoor_admin_grants WHERE user_id=$1",
+    [ids.invitedAdmin],
+  )).rows[0].n,1);
+  assert.deepEqual((await pool.query(`SELECT actor_user_id,target_user_id,from_role,to_role
+    FROM jusoor_role_audit WHERE target_user_id=$1 ORDER BY id DESC LIMIT 1`,[ids.invitedAdmin])).rows[0],audit.rows[0]);
 });
 test("admin invitations reject unverified, secondary-email, and cancelled enrollment", async () => {
   const cases = [
